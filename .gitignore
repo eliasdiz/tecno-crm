@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.env*.local
+.env
+# Sesión de WhatsApp (equivale a tener el teléfono abierto: nunca a git)
+.wwebjs_auth/
+.wwebjs_cache/
+# Comprobantes de pago de clientes
+storage/
+*.log
+.vercel
+
+# Capturas de pruebas con navegador
+.playwright-mcp/
