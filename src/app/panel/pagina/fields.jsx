@@ -32,7 +32,8 @@ export function MoneyInput({ value, onChange, ...props }) {
     <div className="relative">
       <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-400">$</span>
       <input
-        className="input pl-7"
+        className="input"
+        style={{ paddingLeft: '1.75rem' }}
         inputMode="numeric"
         value={shown}
         onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '')) || 0)}

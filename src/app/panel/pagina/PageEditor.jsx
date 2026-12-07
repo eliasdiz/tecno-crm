@@ -8,6 +8,7 @@ import {
   CATEGORY_SIZES,
   DAY_NAMES,
   WHY_ICON_OPTIONS,
+  contentToForm,
   formatHoursText,
 } from '@/lib/storeContent.js'
 import { savePageContentAction } from '../actions.js'
@@ -54,8 +55,11 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
     setMsg({})
     start(async () => {
       try {
-        await savePageContentAction(form)
-        setSaved(form)
+        // El servidor completa y corrige datos (https://, precios): mostrar lo que quedó.
+        const content = await savePageContentAction(form)
+        const next = contentToForm({ name: content.business.name, ...content })
+        setForm(next)
+        setSaved(next)
         setMsg({ ok: 'Guardado ✓ Ya se ve en tu página.' })
         router.refresh()
       } catch (err) {

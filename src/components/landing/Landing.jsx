@@ -357,13 +357,23 @@ export function Landing({ store }) {
                     </span>
                     <h3>{p.name}</h3>
                     <div className="pop-price">
-                      <span className="pop-from">
-                        {p.desde ? 'Desde ' : ''}
-                        {cop(p.precio)}
-                      </span>
-                      <span className="pop-cash">
-                        Efectivo: <b>{cop(p.efectivo)}</b>
-                      </span>
+                      {p.precio !== p.efectivo ? (
+                        <>
+                          <span className="pop-from">
+                            {p.desde ? 'Desde ' : ''}
+                            {cop(p.precio)}
+                          </span>
+                          <span className="pop-cash">
+                            Efectivo: <b>{cop(p.efectivo)}</b>
+                          </span>
+                        </>
+                      ) : (
+                        // Mismo precio para todo medio de pago: se muestra una vez.
+                        <span className="pop-cash">
+                          {p.desde ? 'Desde ' : ''}
+                          <b>{cop(p.precio)}</b>
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"

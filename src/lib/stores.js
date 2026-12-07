@@ -81,7 +81,7 @@ export function normalizeDomains(value) {
 }
 
 export async function createStore(doc) {
-  if (!STORE_ID_RE.test(doc._id)) throw new Error('El nombre en la dirección solo puede tener minúsculas, números y guiones (3–40)')
+  if (typeof doc._id !== 'string' || !STORE_ID_RE.test(doc._id)) throw new Error('El nombre en la dirección solo puede tener minúsculas, números y guiones (3–40)')
   if (RESERVED_SLUGS.has(doc._id)) throw new Error(`"${doc._id}" está reservado: escoge otro nombre para la dirección`)
   const db = await getDb()
   const domains = normalizeDomains(doc.domains)

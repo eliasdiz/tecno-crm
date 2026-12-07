@@ -200,7 +200,7 @@ tienda es inmediato.
 en /admin y su landing se ve también en la raíz de ese dominio.
 **Descartado:** subdominios (`la-manzana.midominio.com`) y la tienda por defecto en localhost (`DEFAULT_STORE_ID`).
 
-### 2026-12-04 · El contenido de marca vive en la base y se edita como JSON en /admin
+### 2026-12-04 · ~~El contenido de marca vive en la base y se edita como JSON en /admin~~ → la edición por JSON se reemplazó el 2026-12-07
 En el documento de la tienda están:
 - `business`: datos, horario y WhatsApp público.
 - `catalog`: precios publicados.
@@ -233,8 +233,31 @@ Ahora:
 - Si aun así no hay texto, se pide una última respuesta sin herramientas.
 - Se borra del texto cualquier JSON de herramientas que el modelo copie (`{"puntaje": 55…}`).
 
+### 2026-12-07 · El dueño edita su página con formularios ("Mi página"), sin JSON
+Los dueños de las tiendas no saben de programación, así que el editor de JSON de /admin se quitó. Ahora todo se
+edita en el panel → **Mi página**, con pestañas:
+- Logo y color
+- Negocio: datos, dirección, redes y horario día por día
+- Portada
+- Catálogo
+- Categorías
+- Por qué nosotros
+- Preguntas
+- Chat y asesor: reglas de la tienda en texto normal
+
+Cómo funciona:
+- **Fotos:** se suben desde el formulario. Se guardan en Mongo (`storeAssets`) y se sirven en `/api/tiendas/<tienda>/img/<id>`. Al guardar se borran las fotos que ya no se usan y tienen más de un día.
+- **Validación:** `src/lib/storeContent.js` (`cleanStoreContent`) limpia todo en el servidor.
+  - A un enlace sin `https://` se le agrega solo.
+  - Se rechaza `javascript:` y cualquier enlace o imagen que no sea http(s) o de la tienda.
+  - Del texto del horario y el WhatsApp con indicativo se encarga el sistema.
+- **Precios:** si el dueño pone un solo precio, vale para efectivo y tarjeta, y la página lo muestra una vez.
+- **Permiso:** nuevo permiso `pagina`. Lo tiene el dueño; el vendedor no.
+- **Super admin:** desde /admin → tienda → "Editar su página" entra directo a esa pestaña.
+- **Lo que sigue en /admin:** el nombre, el dominio propio, si la tienda está activa y la configuración de WhatsApp.
+
 ### 2026-12-07 · Marca de la tienda desde el panel y menú lateral
-El dueño cambia en el panel (Configuración → "Marca de la tienda"):
+El dueño cambia en el panel (Mi página → "Logo y color"):
 - **El logo:** PNG, JPG o WebP de hasta 1 MB. También es el ícono de la pestaña.
   - Se guarda en Mongo (`storeAssets`) y no en disco, para no depender del servidor.
   - Se sirve en `/api/tiendas/<tienda>/logo?v=<fecha>`, una ruta pública que queda en caché.

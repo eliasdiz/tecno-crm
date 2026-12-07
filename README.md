@@ -30,12 +30,12 @@ npm run proveedores -- --store la-manzana   # otra terminal: QR del WhatsApp don
 - **Landing** (`/<tienda>`, por ejemplo `/la-manzana`). La dirección completa es `PUBLIC_BASE_URL/<tienda>`. Si
   la tienda tiene un dominio propio registrado en /admin (opcional), su landing también sale en la raíz de ese
   dominio. Todo su contenido está en la
-  base y se edita en /admin → tienda → "Marca y contenido": negocio, catálogo, categorías, textos y preguntas. El
-  logo y el color de marca se cambian en el panel → Configuración → "Marca de la tienda".
+  base y el dueño lo edita con formularios en el panel → **Mi página**: logo y color, negocio y horario, portada,
+  catálogo con fotos, categorías, preguntas y reglas del asesor.
 - **Login**: con correo y contraseña. Tú entras por `/login` y vas a /admin. Los usuarios de una tienda entran por
   `/<tienda>/login`, que lleva su marca y solo deja entrar a los de esa tienda, y van a /panel.
 - **Super admin** (`/admin`): crea tiendas (con el nombre que va en la dirección) y dueños, y configura WhatsApp (modo prueba, números permitidos,
-  encargado) y contenido. "Entrar al panel" te deja ver el panel de cualquier tienda.
+  encargado). El contenido de la página se edita en el panel → Mi página. "Entrar al panel" te deja ver el panel de cualquier tienda.
 - **Panel** (`/panel`): el menú cambia según el rol. El dueño ve todo y crea vendedores en /panel/usuarios; el
   vendedor ve conversaciones y pagos.
 - El chat web guarda la conversación en el servidor (`leads` con id `web-…`). Lo que el encargado le escriba desde el

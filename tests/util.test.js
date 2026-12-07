@@ -187,6 +187,8 @@ test('cleanStoreContent limpia el formulario de Mi página', async () => {
   // Enlaces e imágenes peligrosos no pasan.
   const bad = (patch) => assert.throws(() => cleanStoreContent({ ...form, ...patch }))
   bad({ business: { ...form.business, instagram: 'javascript:alert(1)' } })
+  bad({ business: { ...form.business, instagram: 'no es un enlace' } })
+  assert.equal(cleanStoreContent({ ...form, business: { ...form.business, instagram: 'instagram.com/x' } }).business.instagram, 'https://instagram.com/x')
   bad({ landing: { ...form.landing, heroImage: 'javascript:alert(1)' } })
   bad({ landing: { ...form.landing, heroImage: '//evil.com/x.png' } })
   bad({ business: { ...form.business, name: '' } })

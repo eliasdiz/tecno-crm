@@ -53,11 +53,12 @@ const list = (v, max = LIMITS.list, len = 120) =>
     .filter(Boolean)
     .slice(0, max)
 
-/** Enlace externo: solo http(s). '' si viene vacío. */
+/** Enlace externo: solo http(s); sin «https://» se le agrega. '' si viene vacío. */
 function link(v, label) {
-  const s = str(v, 500)
+  let s = str(v, 500)
   if (!s) return ''
-  if (!/^https?:\/\/[^\s]+$/i.test(s)) throw new ContentError(`${label}: el enlace debe empezar por https://`)
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) s = `https://${s.replace(/^\/+/, '')}`
+  if (!/^https?:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#]\S*)?$/i.test(s)) throw new ContentError(`${label}: el enlace no es válido`)
   return s
 }
 

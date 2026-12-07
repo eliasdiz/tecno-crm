@@ -8,7 +8,7 @@ export default function PasswordInput({ className = '', ...props }) {
   const [show, setShow] = useState(false)
   return (
     <div className="relative">
-      <input {...props} type={show ? 'text' : 'password'} className={`input w-full pr-10 ${className}`} />
+      <input {...props} type={show ? 'text' : 'password'} className={`input w-full ${className}`} style={{ paddingRight: '2.5rem' }} />
       <button
         type="button"
         onClick={() => setShow((s) => !s)}

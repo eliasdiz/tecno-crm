@@ -22,9 +22,8 @@
 - [x] Usuarios: super admin, dueño y vendedor; login con correo; /admin y /panel/usuarios
 - [x] Workers por tienda (`--store`), con el modo prueba y el encargado configurados en la base
 - [ ] Crearle a Andrés su usuario de dueño en /admin
-- [x] Subir el logo y escoger el color de marca desde el panel (Configuración → Marca)
-- [ ] Subir imágenes del catálogo y de la landing por tienda: hoy son rutas de `public/` o URLs
-- [ ] Formularios para que el dueño edite su landing y su catálogo (hoy es JSON en /admin)
+- [x] Subir el logo y escoger el color de marca desde el panel
+- [x] Formularios para que el dueño edite su página, catálogo y fotos (panel → Mi página; sin JSON)
 - [ ] Un solo proceso que maneje las sesiones de WhatsApp de varias tiendas
 - [ ] Recuperar la contraseña por correo
 
