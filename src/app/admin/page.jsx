@@ -25,9 +25,9 @@ export default async function AdminPage() {
   return (
     <div className="space-y-6">
       <PageTitle>Tiendas</PageTitle>
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         <div className="card overflow-x-auto md:col-span-2">
-          <table className="table">
+          <table className="table table-stack">
             <thead>
               <tr>
                 <th>Tienda</th>
@@ -51,16 +51,16 @@ export default async function AdminPage() {
                       {s.whatsapp.testMode && ' · modo prueba'}
                     </div>
                   </td>
-                  <td className="text-xs">
+                  <td data-label="Dirección" className="text-xs">
                     <a href={`/${s._id}`} target="_blank" rel="noopener noreferrer" className="text-emerald-700 hover:underline">
                       {storeUrl(s) || `/${s._id}`}
                     </a>
                     {s.domains.length > 0 && <div className="text-slate-500">también: {s.domains.join(', ')}</div>}
                   </td>
-                  <td>{stats[s._id].users}</td>
-                  <td>{stats[s._id].leads30}</td>
-                  <td>{stats[s._id].paid30}</td>
-                  <td>
+                  <td data-label="Usuarios">{stats[s._id].users}</td>
+                  <td data-label="Clientes 30 d">{stats[s._id].leads30}</td>
+                  <td data-label="Pagados 30 d">{stats[s._id].paid30}</td>
+                  <td className="pt-2">
                     <form action={enterStoreAction.bind(null, s._id)}>
                       <button className="btn-ghost whitespace-nowrap">Entrar al panel</button>
                     </form>

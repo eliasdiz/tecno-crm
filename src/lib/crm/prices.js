@@ -24,19 +24,30 @@ export async function findSupplierByPhone(storeId, phone) {
   return db.collection('suppliers').findOne({ storeId, phone: normalizePhone(phone) })
 }
 
-export async function saveSupplier(storeId, { id, name, phone, categories = [], active = true, notes = '' }) {
+/**
+ * Un proveedor manda sus listas por chat (`phone`), por su canal de WhatsApp
+ * (`channelId`, ej. "120363…@newsletter") o por los dos. Hace falta al menos uno.
+ */
+export async function saveSupplier(storeId, { id, name, contactName = '', phone, channelId, channelName, categories = [], active = true, notes = '' }) {
   if (!storeId) throw new Error('saveSupplier: falta storeId')
   const db = await getDb()
   const doc = {
     storeId,
     name: String(name ?? '').trim(),
-    phone: normalizePhone(phone),
+    // Cómo saludarlo cuando se le pregunta por un equipo ("Hola Juan…").
+    contactName: String(contactName ?? '').trim().slice(0, 40),
+    phone: normalizePhone(phone ?? ''),
+    channelId: /^\d+@newsletter$/.test(String(channelId ?? '')) ? String(channelId) : null,
+    channelName: '',
     categories: categories.map((c) => String(c).trim().toLowerCase()).filter(Boolean),
     active: Boolean(active),
     notes: String(notes ?? ''),
     updatedAt: new Date(),
   }
-  if (!doc.name || !doc.phone) throw new Error('Nombre y teléfono son obligatorios')
+  doc.channelName = doc.channelId ? String(channelName ?? '').trim().slice(0, 120) : ''
+  if (!doc.name) throw new Error('El nombre es obligatorio')
+  if (!doc.phone && !doc.channelId) throw new Error('Pon el WhatsApp del proveedor, su canal o los dos')
+  if (doc.phone && doc.phone.length < 10) throw new Error('El WhatsApp no parece un número válido')
   try {
     if (id) {
       const res = await db.collection('suppliers').updateOne({ _id: oid(id, 'Proveedor'), storeId }, { $set: doc })
@@ -46,7 +57,9 @@ export async function saveSupplier(storeId, { id, name, phone, categories = [], 
     const { insertedId } = await db.collection('suppliers').insertOne({ ...doc, createdAt: new Date() })
     return insertedId
   } catch (error) {
-    if (error?.code === 11000) throw new Error('Ya tienes un proveedor con ese número')
+    if (error?.code === 11000) {
+      throw new Error(/channelId/.test(error.message) ? 'Ese canal ya está asignado a otro proveedor' : 'Ya tienes un proveedor con ese número')
+    }
     throw error
   }
 }
@@ -55,6 +68,30 @@ export async function deleteSupplier(storeId, id) {
   const db = await getDb()
   // No se borra: se desactiva para conservar su historial de precios.
   await db.collection('suppliers').updateOne({ _id: oid(id, 'Proveedor'), storeId }, { $set: { active: false } })
+}
+
+// ── Canales de WhatsApp ──────────────────────────────────────────────
+// El lector guarda los canales que sigue el WhatsApp vinculado, para que en el
+// panel se elija el del proveedor de una lista (un canal no tiene número).
+
+export async function saveFollowedChannels(storeId, channels) {
+  const db = await getDb()
+  const now = new Date()
+  const ops = channels.map((c) => ({
+    updateOne: {
+      filter: { _id: `${storeId}:${c.id}` },
+      update: { $set: { storeId, channelId: c.id, name: c.name || 'Canal sin nombre', seenAt: now } },
+      upsert: true,
+    },
+  }))
+  if (ops.length) await db.collection('waChannels').bulkWrite(ops)
+  // Los que ya no sigue desaparecen de la lista.
+  await db.collection('waChannels').deleteMany({ storeId, seenAt: { $lt: now } })
+}
+
+export async function listFollowedChannels(storeId) {
+  const db = await getDb()
+  return db.collection('waChannels').find({ storeId }).sort({ name: 1 }).toArray()
 }
 
 // ── Precios ──────────────────────────────────────────────────────────
@@ -142,7 +179,12 @@ export async function findOffers(storeId, wanted, { maxAgeHours, since } = {}) {
   if (since) filter.updatedAt = { $gte: since }
   else if (maxAgeHours) filter.updatedAt = { $gte: new Date(Date.now() - maxAgeHours * 3600000) }
   const candidates = await db.collection('prices').find(filter).sort({ updatedAt: -1 }).limit(3000).toArray()
-  return candidates.filter((p) => productMatches(wanted, p)).sort((a, b) => a.cost - b.cost)
+  const wantedState = normalizeCondition(wanted.estado)
+  return candidates
+    .filter((p) => productMatches(wanted, p))
+    // Si el proveedor ya confirmó el estado (en una lista sin estado), manda ese.
+    .filter((p) => !wantedState || !p.confirmation?.estado || normalizeCondition(p.confirmation.estado) === wantedState)
+    .sort((a, b) => a.cost - b.cost)
 }
 
 export async function listPrices(storeId, { q = '', estado = '', limit = 300 } = {}) {

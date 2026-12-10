@@ -64,7 +64,7 @@ export default function BrandForm({ name, primary, logo }) {
         </p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="space-y-2">
           <span className="text-sm font-medium">Logo</span>
           <div className="flex items-center gap-4">
@@ -127,7 +127,7 @@ export default function BrandForm({ name, primary, logo }) {
               />
             ))}
           </div>
-          <div className="grid gap-2 pt-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
             <div style={themeVars({ primary: shown }, 'light')} className="rounded-lg border border-slate-200 p-3">
               <p className="mb-2 text-xs text-slate-500">Panel y login</p>
               <div className="flex items-center gap-3">

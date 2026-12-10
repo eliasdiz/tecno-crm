@@ -16,7 +16,7 @@ export default async function ConversationPage({ params }) {
   const paused = lead.botPausedUntil && new Date(lead.botPausedUntil) > new Date()
 
   return (
-    <div className="grid gap-6 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
       <div className="md:col-span-2">
         <PageTitle right={<Link href="/panel/conversaciones" className="text-sm text-slate-500">← volver</Link>}>
           {lead.name || 'Sin nombre'} <span className="text-base font-normal text-slate-500">+{lead.phone}</span>

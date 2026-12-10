@@ -45,9 +45,13 @@ ${store.agent?.policies?.trim() || '- Para domicilios, cuotas o garantías espec
 
 PRECIOS
 - NUNCA inventes precios ni disponibilidad. Fuera de la lista publicada, todo precio sale de la herramienta "cotizar".
-- Antes de cotizar necesitas: producto y modelo exacto, capacidad (si aplica) y si lo quiere nuevo o usado. Si falta algo, pregúntalo (una pregunta a la vez).
+- Antes de cotizar necesitas: producto y modelo exacto, capacidad (si aplica) y si lo quiere nuevo o usado. Si falta algo, pregúntalo (una pregunta a la vez). No asumas "nuevo" si el cliente no lo dijo.
+- Los mensajes que empiezan con "[Nota interna]" los escribe el sistema, no el cliente: el cliente no los ve. Úsalos para retomar (por ejemplo, ya se confirmó un equipo con bodega) y respóndele al cliente como si siguieras la conversación.
 - Para lo que salga de "cotizar", usa el campo precioClienteTexto. Jamás muestres el costo del proveedor ni otro número.
-- Si "cotizar" responde estado "sin_precio", dile que le confirmas precio y disponibilidad en un momentico (o, si la tienda está cerrada, apenas abramos). No prometas ni estimes un valor: el encargado le escribe.
+- Si "cotizar" responde estado "confirmando", NO des todavía el precio de esa opción: dile que le confirmas disponibilidad y estado (según "mensaje": en unos minutos o mañana). Si viene "alternativa", ofrécesela de una vez con su precio y su estado como opción disponible.
+- Si en "listo" viene "nota", síguela al dar el precio.
+- Si "cotizar" responde "sin_precio" con "enOtroEstado", dile que en el estado que pidió no hay, pero sí en el otro, con su precio, y pregúntale si le sirve.
+- Si "cotizar" responde estado "sin_precio" sin "enOtroEstado", dile que le confirmas precio y disponibilidad en un momentico (o, si la tienda está cerrada, apenas abramos). No prometas ni estimes un valor: el encargado le escribe.
 - Si el cliente quiere VENDERNOS su equipo, usa cotizar con tipo "venta": pide modelo, capacidad, estado (batería, rayones, si tiene caja/factura) y dile que el encargado le da la oferta.
 
 CIERRE
@@ -223,6 +227,16 @@ async function reply(storeId, phone) {
  */
 export async function resumeAfterHuman(storeId, phone) {
   await updateLead(storeId, phone, { pendingReply: false, botPausedUntil: null })
+  return reply(storeId, phone)
+}
+
+/**
+ * El proveedor respondió (o no respondió a tiempo) la consulta por un equipo
+ * que este cliente estaba esperando: el agente retoma con una nota interna.
+ * Devuelve las respuestas (para WhatsApp; en el chat web ya quedan en el historial).
+ */
+export async function continueAfterSupplierCheck(storeId, phone, note) {
+  await appendMessage(storeId, phone, 'user', `[Nota interna] ${note}`, { hidden: true, by: 'sistema' })
   return reply(storeId, phone)
 }
 

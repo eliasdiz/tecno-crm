@@ -28,7 +28,7 @@ export default async function PricesPage({ searchParams }) {
         (mínimo {formatCOP(settings.margenMinimo)}).
       </p>
       <form className="flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} className="input max-w-sm" placeholder="Buscar (ej. iphone 13)" />
+        <input name="q" defaultValue={q} className="input min-w-0 flex-1 sm:max-w-sm" placeholder="Buscar (ej. iphone 13)" />
         <select name="estado" defaultValue={estado} className="input w-36">
           <option value="">Nuevo y usado</option>
           <option value="nuevo">Nuevo</option>
@@ -37,7 +37,43 @@ export default async function PricesPage({ searchParams }) {
         <button className="btn-ghost">Filtrar</button>
       </form>
 
-      <div className="card overflow-x-auto p-0">
+      {/* Celular: una tarjeta por producto con el precio de cada proveedor */}
+      <ul className="space-y-2 md:hidden">
+        {rows.map((row) => (
+          <li key={row.key} className="card p-3">
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 font-medium">
+                {[row.modelo, row.capacidad].filter(Boolean).join(' ')}
+                {row.estado && <span className="ml-1 text-xs font-normal text-slate-500">{row.estado}</span>}
+              </p>
+              <p className="shrink-0 text-right">
+                <span className="block text-xs text-slate-500">Precio cliente</span>
+                <span className="font-semibold">
+                  {row.best ? formatCOP(salePrice(row.best.cost, settings)) : <span className="font-normal text-slate-400">sin precio</span>}
+                </span>
+              </p>
+            </div>
+            <ul className="mt-2 divide-y divide-slate-100 text-sm">
+              {suppliers
+                .filter((s) => row.cells[s.id])
+                .map((s) => {
+                  const cell = row.cells[s.id]
+                  const best = row.best?.supplierId === s.id
+                  const cls = !cell.available ? 'text-rose-500' : !cell.fresh ? 'text-slate-400' : best ? 'font-semibold text-emerald-700' : ''
+                  return (
+                    <li key={s.id} className="flex justify-between gap-3 py-1">
+                      <span className="min-w-0 truncate text-slate-600">{s.name}</span>
+                      <span className={`shrink-0 ${cls}`}>{cell.available ? formatCOP(cell.cost) : 'agotado'}</span>
+                    </li>
+                  )
+                })}
+            </ul>
+          </li>
+        ))}
+        {rows.length === 0 && <li className="card py-6 text-center text-sm text-slate-500">Sin precios todavía.</li>}
+      </ul>
+
+      <div className="card hidden overflow-x-auto p-0 md:block">
         <table className="table">
           <thead>
             <tr>
@@ -101,28 +137,47 @@ export default async function PricesPage({ searchParams }) {
         </div>
       </details>
 
-      <section className="card">
+      <section className="card overflow-x-auto">
         <h2 className="mb-2 font-semibold">Últimos cambios de precio</h2>
-        <table className="table">
+        {/* Celular: dos renglones por cambio */}
+        <ul className="divide-y divide-slate-100 text-sm md:hidden">
+          {history.map((h) => (
+            <li key={String(h._id)} className="py-2">
+              <div className="flex justify-between gap-2">
+                <span className="min-w-0 truncate font-medium">{h.key.replace(/\|/g, ' · ')}</span>
+                <span className="shrink-0">
+                  {h.previousCost ? <span className="text-slate-400 line-through">{formatCOP(h.previousCost)}</span> : null} {formatCOP(h.newCost)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2 text-xs text-slate-500">
+                <span className="min-w-0 truncate">{h.supplierName}</span>
+                <span className="shrink-0">
+                  {fmtDate(h.at)} · {h.source}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <table className="table hidden md:table">
           <thead>
             <tr>
-              <th>Fecha</th>
-              <th>Proveedor</th>
               <th>Producto</th>
+              <th>Proveedor</th>
               <th>Antes</th>
               <th>Ahora</th>
+              <th>Fecha</th>
               <th>Origen</th>
             </tr>
           </thead>
           <tbody>
             {history.map((h) => (
               <tr key={String(h._id)}>
-                <td>{fmtDate(h.at)}</td>
-                <td>{h.supplierName}</td>
-                <td>{h.key.replace(/\|/g, ' · ')}</td>
-                <td>{formatCOP(h.previousCost)}</td>
-                <td>{formatCOP(h.newCost)}</td>
-                <td>{h.source}</td>
+                <td className="font-medium md:font-normal">{h.key.replace(/\|/g, ' · ')}</td>
+                <td data-label="Proveedor">{h.supplierName}</td>
+                <td data-label="Antes">{formatCOP(h.previousCost)}</td>
+                <td data-label="Ahora">{formatCOP(h.newCost)}</td>
+                <td data-label="Fecha">{fmtDate(h.at)}</td>
+                <td data-label="Origen">{h.source}</td>
               </tr>
             ))}
           </tbody>

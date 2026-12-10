@@ -11,6 +11,7 @@
     "whatsapp": "node --env-file=.env.local worker/whatsapp.js",
     "proveedores": "node --env-file=.env.local worker/proveedores.js",
     "seed": "node --env-file=.env.local scripts/seed.js",
+    "probar:canales": "node --env-file=.env.local scripts/probar-canales.js",
     "test": "node --test \"tests/**/*.test.js\"",
     "llm:check": "node --env-file=.env.local scripts/llm-check.js"
   },

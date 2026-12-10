@@ -233,6 +233,14 @@ Ahora:
 - Si aun así no hay texto, se pide una última respuesta sin herramientas.
 - Se borra del texto cualquier JSON de herramientas que el modelo copie (`{"puntaje": 55…}`).
 
+### 2026-12-07 · El panel se usa bien en celular
+Revisé todas las pantallas en celular (360 y 390 px): el panel con dueño y con vendedor, el login, la página de la tienda y el chat.
+- **Tablas:** en celular, conversaciones y la matriz de precios se muestran como tarjetas, con un precio por proveedor en cada producto.
+- **Proveedores, usuarios y la edición manual de precios:** usan `.table-stack`. Cada fila se vuelve una tarjeta y cada celda muestra el nombre de su columna, que va en `data-label`. Las tablas nuevas deben usar esto también.
+- **Cambios de precio:** se muestran en una lista compacta de dos renglones.
+- **Cuadrículas:** siempre llevan `grid-cols-1` en la base. Sin eso, un texto largo ensancha la columna y la pantalla se sale del celular.
+- **Estilos base:** `.card`, `.btn*`, `.input`, `.table` y `.badge` van en `@layer components`, para que las utilidades de Tailwind (anchos, márgenes) les ganen.
+
 ### 2026-12-07 · El dueño edita su página con formularios ("Mi página"), sin JSON
 Los dueños de las tiendas no saben de programación, así que el editor de JSON de /admin se quitó. Ahora todo se
 edita en el panel → **Mi página**, con pestañas:
@@ -280,6 +288,79 @@ Es un MCP oficial de Meta, en beta: `mcp.facebook.com/whatsapp_business_tools`.
 
 **Revisar:** cuando el bot pase a la Cloud API, se puede usar una sola vez para dejar listo el número.
 
+### 2026-12-08 · El lector también lee canales de WhatsApp y archivos Excel
+Varios proveedores publican sus listas en un **canal de WhatsApp**, no por chat.
+- **Canales:** el WhatsApp del lector (el de Andrés) tiene que **seguir** el canal. Cada hora el lector guarda la lista de
+  canales que sigue (`waChannels`) y en /proveedores se elige el canal de cada proveedor. Un proveedor puede tener
+  número, canal o los dos; los mensajes de ambos se leen juntos.
+- **Archivos:** fotos y PDF los ve la IA directamente. Los Excel (`.xlsx`) y CSV se pasan a texto (una sección por hoja,
+  columnas separadas por `|`) y se leen como una lista más. El mismo Excel reenviado no gasta IA.
+- El Excel se lee con un lector propio (`src/lib/spreadsheet.js`, sin librerías). El formato viejo `.xls` no se lee y queda
+  como "no soportado".
+
+**Por qué un lector propio:** la librería SheetJS no está en el registro normal de npm (se instala desde su CDN) y
+`exceljs` lleva más de un año sin publicar versión y trae muchas dependencias. Un `.xlsx` es un ZIP con XML, y se lee
+con `node:zlib` en unas 100 líneas.
+**Probado (2026-12-08):** con el canal real de un mayorista en iPhoneMelo, la primera lectura tomó 12 mensajes de 2 días
+(texto y fotos), sacó 46 productos y detectó 13 cambios de precio entre el catálogo de ayer y el de hoy. Las fotos del canal
+se descargan bien. WhatsApp Web carga los canales unos segundos después de conectar, por eso el lector reintenta.
+
+### 2026-12-08 · Una sola copia por sesión de WhatsApp y salida limpia si WhatsApp la desvincula
+- Cada worker toma un candado (`.wwebjs_auth/<sesión>.lock`). Si ya hay otra copia corriendo con la misma sesión, no
+  arranca: dos copias con el mismo dispositivo hacen que WhatsApp lo desvincule.
+- Si WhatsApp desvincula el dispositivo (`LOGOUT`), el worker cierra Chrome, borra la sesión y sale con un mensaje claro.
+  Antes la librería intentaba borrarla con Chrome abierto y en Windows tumbaba el proceso con `EBUSY`.
+- Si WhatsApp Web recarga y vuelve a avisar "listo", la lectura cada hora no se programa dos veces.
+
+**Pendiente:** en la prueba con el WhatsApp personal de Elias, la sesión del lector se desvinculó a los pocos minutos y
+otros dispositivos se cerraron. No se sabe aún la causa (límite de dispositivos, otra copia o WhatsApp Web abierto en
+otro lado).
+
+### 2026-12-08 · Qué considera WhatsApp "mensajes masivos" (para el doble chequeo con proveedores)
+Lo que dicen las fuentes oficiales de WhatsApp:
+- Los Términos prohíben el envío masivo, los mensajes automáticos y el uso "no personal" sin autorización. Usar o
+  vincular clientes no oficiales (como `whatsapp-web.js`) también va contra los Términos.
+- Los bloqueos salen de **aprendizaje automático y reportes de usuarios**: banean cuentas que mandan mensajes automáticos
+  no deseados y cuentas **reportadas varias veces**. Recibir muchos mensajes no causa bloqueo.
+- No publican un número límite de mensajes.
+
+Lo que más pesa, según la práctica: volumen y velocidad, escribir a gente que no te tiene agendado ni te escribió antes,
+bloqueos y reportes, y mensajes idénticos a muchos números.
+
+**Conclusión:** preguntarle a 5 proveedores con los que Andrés ya conversa, unas pocas veces al día, con texto propio y
+sin ráfagas, es de riesgo bajo. Lo que no se elimina es que el lector es un cliente no oficial. Si algún día se manda algo
+desde ahí, que sea con pausas, aprobado por el encargado y con tope diario.
+**Decidido después:** ver "Se le confirma al proveedor un precio con dudas" (abajo).
+
+### 2026-12-08 · Se le confirma al proveedor un precio con dudas (vuelve un "Agente B", liviano)
+**Antes:** desde el 2026-12-04 no se le escribía a ningún proveedor.
+**Ahora:** con la primera lista real apareció una promo ("IPHONE 15 PRO MAX 256GB 1'700'000") sin decir si era nuevo o
+usado, mucho más barata que el resto. Cotizarla así es arriesgado. Por eso, cuando el precio más barato tiene dudas,
+se le pregunta al proveedor antes de dárselo al cliente.
+- **Cuándo hay duda:** la lista no dice si es nuevo o usado; es usado sin dato de batería; o cuesta menos del 85 % de la
+  siguiente opción. Aunque el precio sea de hace minutos, se pregunta igual. Una confirmación vale 6 horas.
+- **Desde dónde:** el WhatsApp del lector (el del dueño), que el proveedor ya conoce. Solo a proveedores registrados con
+  número. Un proveedor que solo tiene canal no se puede consultar: se cotiza otra opción clara.
+- **Cómo se envía, para que se vea a mano:** sale solo, con saludo por nombre ("Cómo saludarlo" en el proveedor),
+  4 redacciones que se turnan, "escribiendo…" unos segundos, 30–90 s al azar entre una pregunta y otra, 3 min entre
+  dos preguntas al mismo proveedor, solo de 8:00 a 20:00 y máximo 20 por día. Todo se ajusta en Configuración.
+- **El cliente:** recibe "déjame confirmarte disponibilidad y estado" y, si hay, otra opción con su precio.
+- **La respuesta:** el lector espera 45 s de silencio (responden en varios mensajes), la IA la interpreta (si lo
+  tiene, estado, batería, detalles, precio nuevo) y se guarda en el precio (`prices.confirmation`). El agente le
+  responde a cada cliente que esperaba (por WhatsApp sale por el bot; en la web queda en el chat).
+- **Sin respuesta en 20 min, tope diario alcanzado o error al enviar:** el agente le da otra opción al cliente y se
+  avisa al encargado.
+- Las consultas se ven en /proveedores ("Consultas a proveedores").
+
+**Por qué automático:** son unos 5 proveedores que ya conversan con el dueño, pocas preguntas al día y con texto propio.
+El riesgo de bloqueo es bajo (ver la entrada sobre mensajes masivos).
+
+### 2026-12-08 · La búsqueda de precios ya no confunde variantes
+"iPhone 17 Air" se cotizaba con el precio del "iPhone 17" porque el nombre se comparaba con "contiene". Ahora los
+modelos tienen que coincidir palabra por palabra; solo pueden sobrar la marca ("Apple", "Samsung", "Galaxy"…) y
+"5G". Además, si el cliente pide nuevo y solo hay usado (o al revés), el bot le ofrece el otro con su precio, y ya no
+asume "nuevo" cuando el cliente no lo dijo.
+
 ## Preguntas abiertas
 
-- ¿Algún proveedor manda la lista por un grupo o en Excel? Hoy no se leen.
+- ¿Algún proveedor manda la lista por un grupo? Hoy no se leen (los canales y los Excel sí, desde 2026-12-08).

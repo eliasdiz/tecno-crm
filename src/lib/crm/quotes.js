@@ -1,22 +1,32 @@
 // Precio para el cliente: lo busca el Agente A (herramienta `cotizar`) en la
 // tabla de precios de la tienda, que se llena sola con las listas de sus
-// proveedores. Si no hay un precio reciente, no se le pregunta a nadie: se le
-// avisa al encargado para que responda él.
+// proveedores. Si el precio más barato tiene dudas (sin estado, usado sin
+// batería, promo muy barata) se le confirma al proveedor antes de dárselo al
+// cliente (ver supplierQueries.js). Si no hay un precio reciente, se le avisa
+// al encargado para que responda él.
 
 import { getDb } from '../db.js'
 import { getSettings } from './settings.js'
 import { notifyManager } from './messaging.js'
 import { findOffers } from './prices.js'
 import { updateLead } from './leads.js'
-import { describeProduct, productKey, salePrice, formatCOP } from '../util.js'
+import { needsConfirmation, requestConfirmation, withinQueryHours, confirmationIsFresh } from './supplierQueries.js'
+import { describeProduct, productKey, salePrice, formatCOP, normalizeCondition } from '../util.js'
 
 function offerSummary(offer, settings) {
+  const confirmed = confirmationIsFresh(offer) ? offer.confirmation : null
   return {
-    producto: describeProduct(offer),
+    producto: describeProduct({ ...offer, estado: confirmed?.estado || offer.estado }),
     precioCliente: salePrice(offer.cost, settings),
     precioClienteTexto: formatCOP(salePrice(offer.cost, settings)),
     tiempoEntrega: offer.deliveryTime || 'por confirmar',
-    detalle: offer.descripcion || '',
+    detalle: [
+      confirmed ? 'confirmado con bodega hace poco' : '',
+      confirmed?.bateria ? `batería ${confirmed.bateria}` : '',
+      confirmed?.detalles || offer.descripcion || '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
   }
 }
 
@@ -24,7 +34,7 @@ const MISS_ALERT_COOLDOWN_MS = 2 * 3600000
 
 /**
  * `product` = { tipo, categoria, marca, modelo, capacidad, estado, color }.
- * Devuelve { estado: 'listo' | 'sin_precio' | 'encargado', ... }.
+ * Devuelve { estado: 'listo' | 'confirmando' | 'sin_precio' | 'encargado', ... }.
  */
 export async function lookupPrice(storeId, phone, product) {
   const settings = await getSettings(storeId)
@@ -45,10 +55,53 @@ export async function lookupPrice(storeId, phone, product) {
   const offers = await findOffers(storeId, product, { maxAgeHours: settings.precioVigenteHoras })
   if (offers.length) {
     await updateLead(storeId, phone, { stage: 'cotizando', interest: product })
+    const best = offers[0]
+    const reasons = settings.consultarProveedores ? needsConfirmation(best, offers, product) : []
+    if (reasons.length) {
+      // Otra opción para ofrecer mientras tanto: con estado claro y sin ser una promo rara.
+      const other = offers
+        .slice(1)
+        .find((o) => !needsConfirmation(o, offers, product).some((r) => r === 'estado' || r === 'precio'))
+      const query = await requestConfirmation(storeId, { offer: best, reasons, customerPhone: phone })
+      if (query) {
+        return {
+          estado: 'confirmando',
+          mensaje: withinQueryHours(settings)
+            ? 'Se está confirmando disponibilidad y estado de la opción más barata; en unos minutos hay respuesta.'
+            : `Se confirma disponibilidad y estado mañana desde las ${settings.consultaHoraInicio}:00.`,
+          alternativa: other ? offerSummary(other, settings) : null,
+        }
+      }
+      // El proveedor no tiene número para preguntarle: se cotiza otra opción
+      // clara o, si no hay, esta misma aclarando que el estado se confirma.
+      if (other) return { estado: 'listo', mejor: offerSummary(other, settings), alternativas: [] }
+      return {
+        estado: 'listo',
+        mejor: offerSummary(best, settings),
+        alternativas: [],
+        nota: 'Estado y condiciones sin confirmar: dile el precio aclarando que le confirmas el estado exacto (batería, si es nuevo o usado) antes de apartarlo.',
+      }
+    }
     return {
       estado: 'listo',
       mejor: offerSummary(offers[0], settings),
       alternativas: offers.slice(1, 3).map((o) => offerSummary(o, settings)),
+    }
+  }
+
+  // No hay en el estado que pidió, pero sí en el otro (pidió nuevo y solo hay
+  // usado, o al revés): se le ofrece eso sin molestar al encargado.
+  if (normalizeCondition(product.estado)) {
+    const [otherState] = (
+      await findOffers(storeId, { ...product, estado: '' }, { maxAgeHours: settings.precioVigenteHoras })
+    ).filter((o) => normalizeCondition(o.estado) && normalizeCondition(o.estado) !== normalizeCondition(product.estado))
+    if (otherState) {
+      await updateLead(storeId, phone, { stage: 'cotizando', interest: product })
+      return {
+        estado: 'sin_precio',
+        enOtroEstado: offerSummary(otherState, settings),
+        mensaje: `No hay ${product.estado}, pero sí ${otherState.estado}. Ofrécele esa opción con su precio y pregúntale si le sirve.`,
+      }
     }
   }
 

@@ -10,7 +10,17 @@ export async function getSettings(storeId) {
   return { ...DEFAULT_SETTINGS, ...(doc ?? {}) }
 }
 
-const NUMERIC = ['margenPct', 'margenMinimo', 'umbralIntencion', 'precioVigenteHoras']
+const NUMERIC = [
+  'margenPct',
+  'margenMinimo',
+  'umbralIntencion',
+  'precioVigenteHoras',
+  'consultaEsperaMin',
+  'consultaTopeDia',
+  'consultaHoraInicio',
+  'consultaHoraFin',
+]
+const BOOLEAN = ['consultarProveedores']
 const TEXT = ['paymentMessage']
 
 export async function saveSettings(storeId, input) {
@@ -22,6 +32,14 @@ export async function saveSettings(storeId, input) {
     if (Number.isNaN(n) || n < 0) throw new Error(`Valor inválido para ${key}`)
     update[key] = n
   }
+  for (const key of BOOLEAN) {
+    if (typeof input[key] === 'boolean') update[key] = input[key]
+  }
+  for (const key of ['consultaHoraInicio', 'consultaHoraFin']) {
+    if (update[key] !== undefined && (update[key] > 24 || !Number.isInteger(update[key]))) throw new Error('Las horas van de 0 a 24')
+  }
+  const hours = { ...(await getSettings(storeId)), ...update }
+  if (hours.consultaHoraInicio >= hours.consultaHoraFin) throw new Error('La hora de inicio de las consultas debe ser antes de la hora de fin')
   for (const key of TEXT) {
     if (typeof input[key] === 'string' && input[key].trim()) update[key] = input[key]
   }

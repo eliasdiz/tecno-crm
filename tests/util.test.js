@@ -27,6 +27,19 @@ test('productKey y productMatches toleran formatos distintos', () => {
   assert.ok(!productMatches({ modelo: 'iPhone 13', estado: 'nuevo' }, { modelo: 'iPhone 13', estado: 'exhibición' }))
 })
 
+test('productMatches no confunde variantes del mismo número', () => {
+  const m = (w, o) => productMatches({ modelo: w }, { modelo: o })
+  assert.ok(!m('iPhone 17 Air', 'iPhone 17'))
+  assert.ok(!m('iPhone 17', 'iPhone 17 Air'))
+  assert.ok(!m('iPhone 15', 'iPhone 15 Pro Max'))
+  assert.ok(!m('iPhone 15 Pro', 'iPhone 15 Pro Max'))
+  assert.ok(!m('Galaxy S24', 'Galaxy S24 Ultra'))
+  assert.ok(m('Apple iPhone 15 Pro', 'iPhone 15 Pro'))
+  assert.ok(m('Galaxy A55', 'Samsung Galaxy A55 5G'))
+  assert.ok(m('Apple Watch SE 3', 'Watch SE 3 (44mm)'))
+  assert.ok(!m('Watch SE 3 40mm', 'Watch SE 3 (44mm)'))
+})
+
 test('salePrice usa el mayor entre margen % y margen mínimo, redondeado a miles', () => {
   assert.equal(salePrice(2_000_000, { margenPct: 12, margenMinimo: 60_000 }), 2_240_000)
   assert.equal(salePrice(100_000, { margenPct: 12, margenMinimo: 60_000 }), 160_000)

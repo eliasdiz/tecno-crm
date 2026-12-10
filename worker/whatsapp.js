@@ -21,6 +21,7 @@ import qrcode from 'qrcode-terminal'
 import { getDb } from '../src/lib/db.js'
 import { normalizePhone, isWebId } from '../src/lib/util.js'
 import { storeIdFromArgs, watchStore } from './store.js'
+import { handleLogout, lockSession } from './session.js'
 import {
   getLead,
   isBotPaused,
@@ -38,6 +39,8 @@ import { handleReceipt } from '../src/lib/agents/receipts.js'
 const { Client, LocalAuth } = pkg
 
 const STORE_ID = storeIdFromArgs()
+const SESSION = `bot-${STORE_ID}`
+lockSession(SESSION)
 const current = await watchStore(STORE_ID)
 const wa = () => current.store.whatsapp
 const MANAGER = () => wa().managerPhone
@@ -46,7 +49,7 @@ const DEBOUNCE_MS = 4000
 const log = (...args) => console.log(new Date().toLocaleTimeString('es-CO'), ...args)
 
 const client = new Client({
-  authStrategy: new LocalAuth({ clientId: `bot-${STORE_ID}` }),
+  authStrategy: new LocalAuth({ clientId: SESSION }),
   puppeteer: {
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -267,6 +270,7 @@ client.on('disconnected', (reason) => {
   ready = false
   log('❌ WhatsApp desconectado:', reason)
 })
+handleLogout(client, SESSION, log)
 client.on('ready', () => {
   ready = true
   const permitted = [...wa().allowedNumbers, MANAGER()].filter(Boolean)

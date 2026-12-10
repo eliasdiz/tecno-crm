@@ -7,7 +7,8 @@ import { MongoClient } from 'mongodb'
 //   stores          tiendas (_id = storeId): negocio, catálogo, landing, WhatsApp
 //   users           usuarios del panel (superadmin, dueno, vendedor)
 //   leads           un documento por tienda + teléfono: conversación, puntaje, etapa
-//   suppliers       proveedores (nombre, teléfono, categorías)
+//   suppliers       proveedores (nombre, teléfono y/o canal de WhatsApp, categorías)
+//   waChannels      canales que sigue el WhatsApp del lector (_id = '<storeId>:<canal>')
 //   prices          último precio de cada producto por proveedor
 //   priceHistory    cada cambio de precio (antes → después)
 //   supplierMessages  mensajes de proveedores ya leídos (lista, repetido, error…)
@@ -38,6 +39,8 @@ applyDnsWorkaround()
 const LEGACY_INDEXES = [
   ['leads', 'phone_1'],
   ['suppliers', 'phone_1'],
+  // Antes el teléfono era obligatorio; ahora puede ir vacío si el proveedor tiene canal.
+  ['suppliers', 'storeId_1_phone_1'],
   ['orders', 'code_1'],
   ['orders', 'phone_1_createdAt_-1'],
   ['outbox', 'status_1_notBefore_1'],
@@ -62,7 +65,15 @@ async function ensureIndexes(db) {
     db.collection('leads').createIndex({ storeId: 1, phone: 1 }, { unique: true }),
     db.collection('leads').createIndex({ storeId: 1, lastMessageAt: -1 }),
     db.collection('leads').createIndex({ storeId: 1, pendingReply: 1, botPausedUntil: 1 }),
-    db.collection('suppliers').createIndex({ storeId: 1, phone: 1 }, { unique: true }),
+    db.collection('suppliers').createIndex(
+      { storeId: 1, phone: 1 },
+      { unique: true, name: 'storeId_phone_unico', partialFilterExpression: { phone: { $type: 'string', $gt: '' } } },
+    ),
+    db.collection('suppliers').createIndex(
+      { storeId: 1, channelId: 1 },
+      { unique: true, name: 'storeId_channel_unico', partialFilterExpression: { channelId: { $type: 'string' } } },
+    ),
+    db.collection('waChannels').createIndex({ storeId: 1, name: 1 }),
     db.collection('prices').createIndex({ supplierId: 1, key: 1 }, { unique: true }),
     db.collection('prices').createIndex({ storeId: 1, updatedAt: -1 }),
     db.collection('priceHistory').createIndex({ storeId: 1, at: -1 }),

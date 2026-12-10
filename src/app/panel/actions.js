@@ -7,7 +7,7 @@ import { requirePanel } from '@/lib/session.js'
 import { queueMessage } from '@/lib/crm/messaging.js'
 import { appendMessage, pauseBot, updateLead, STAGES } from '@/lib/crm/leads.js'
 import { confirmPayment, rejectPayment, setOrderStatus } from '@/lib/crm/orders.js'
-import { saveSupplier, deleteSupplier, updatePriceManually } from '@/lib/crm/prices.js'
+import { saveSupplier, deleteSupplier, updatePriceManually, listFollowedChannels } from '@/lib/crm/prices.js'
 import { saveSettings } from '@/lib/crm/settings.js'
 import { cleanWhatsapp, updateStore, updateStoreBrand, updateStoreContent } from '@/lib/stores.js'
 import { deleteLogo, deleteUnusedImages, saveImage, saveLogo } from '@/lib/storeAssets.js'
@@ -69,10 +69,16 @@ export async function changeOrderStatus(id, status) {
 
 export async function upsertSupplierAction(form) {
   const { storeId } = await panel('proveedores')
+  // El nombre del canal sale de los que sigue el WhatsApp del lector, no del formulario.
+  const channelId = String(form.channelId ?? '')
+  const channel = channelId ? (await listFollowedChannels(storeId)).find((c) => c.channelId === channelId) : null
   await saveSupplier(storeId, {
     id: form.id || undefined,
     name: form.name,
+    contactName: form.contactName,
     phone: form.phone,
+    channelId,
+    channelName: channel?.name ?? form.channelName,
     categories: String(form.categories ?? '').split(','),
     active: form.active !== false,
     notes: form.notes,

@@ -32,17 +32,17 @@ export default async function HomePage() {
         </div>
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <section className="card">
           <h2 className="mb-3 font-semibold">🧾 Pagos por verificar ({toVerify.length})</h2>
           {toVerify.length === 0 && <p className="text-sm text-slate-500">Nada pendiente.</p>}
           <ul className="space-y-2 text-sm">
             {toVerify.map((o) => (
-              <li key={o.code} className="flex justify-between">
-                <Link href="/panel/pagos" className="text-brand-text hover:underline">
+              <li key={o.code} className="flex justify-between gap-2">
+                <Link href="/panel/pagos" className="min-w-0 text-brand-text hover:underline">
                   {o.code} · {o.product}
                 </Link>
-                <span>{formatCOP(o.amount)}</span>
+                <span className="shrink-0">{formatCOP(o.amount)}</span>
               </li>
             ))}
           </ul>
@@ -54,10 +54,12 @@ export default async function HomePage() {
           <ul className="space-y-2 text-sm">
             {hotLeads.map((l) => (
               <li key={l.phone} className="flex items-center justify-between gap-2">
-                <Link href={`/panel/conversaciones/${l.phone}`} className="truncate text-brand-text hover:underline">
+                <Link href={`/panel/conversaciones/${l.phone}`} className="min-w-0 truncate text-brand-text hover:underline">
                   {l.name || `+${l.phone}`} — {l.summary || 'sin resumen'}
                 </Link>
-                <Score value={l.score} />
+                <span className="shrink-0">
+                  <Score value={l.score} />
+                </span>
               </li>
             ))}
           </ul>
@@ -74,10 +76,10 @@ export default async function HomePage() {
           <ul className="space-y-2 text-sm">
             {misses.map((m) => (
               <li key={String(m._id)} className="flex justify-between gap-2">
-                <Link href={`/panel/conversaciones/${m.phone}`} className="text-brand-text hover:underline">
+                <Link href={`/panel/conversaciones/${m.phone}`} className="min-w-0 text-brand-text hover:underline">
                   {m.description}
                 </Link>
-                <span className="text-xs text-slate-500">{fmtDate(m.at)}</span>
+                <span className="shrink-0 text-xs text-slate-500">{fmtDate(m.at)}</span>
               </li>
             ))}
           </ul>

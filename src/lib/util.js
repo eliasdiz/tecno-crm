@@ -61,11 +61,30 @@ export function productKey({ modelo, capacidad, estado }) {
 }
 
 // ¿El ítem de un proveedor sirve para lo que pidió el cliente?
+// Palabras que pueden sobrar en el nombre de un modelo sin cambiar de equipo
+// ("Apple iPhone 15" = "iPhone 15", "Galaxy A55 5G" = "A55"). Todo lo demás
+// cuenta: "iPhone 17 Air" NO es "iPhone 17" y "iPhone 15" NO es "15 Pro Max".
+const MODEL_NOISE = new Set([
+  'apple', 'samsung', 'galaxy', 'xiaomi', 'motorola', 'moto', 'google', 'huawei', 'honor', 'oppo', 'realme',
+  '5g', '4g', 'lte',
+])
+
+export function sameModel(wantedModel, offeredModel) {
+  const a = normalizeText(wantedModel).split(' ').filter(Boolean)
+  const b = normalizeText(offeredModel).split(' ').filter(Boolean)
+  if (!a.length || !b.length) return false
+  const setA = new Set(a)
+  const setB = new Set(b)
+  const extra = [...a.filter((t) => !setB.has(t)), ...b.filter((t) => !setA.has(t))]
+  // Tamaño de reloj (40mm/44mm): si los dos lo dicen, tiene que ser el mismo.
+  const sizeA = a.find((t) => /^\d+mm$/.test(t))
+  const sizeB = b.find((t) => /^\d+mm$/.test(t))
+  if (sizeA && sizeB && sizeA !== sizeB) return false
+  return extra.every((t) => MODEL_NOISE.has(t) || /^\d+mm$/.test(t))
+}
+
 export function productMatches(wanted, offered) {
-  const a = normalizeText(wanted.modelo)
-  const b = normalizeText(offered.modelo)
-  if (!a || !b) return false
-  if (!(a === b || b.includes(a) || a.includes(b))) return false
+  if (!sameModel(wanted.modelo, offered.modelo)) return false
   const capA = normalizeCapacity(wanted.capacidad)
   const capB = normalizeCapacity(offered.capacidad)
   if (capA && capB && capA !== capB) return false

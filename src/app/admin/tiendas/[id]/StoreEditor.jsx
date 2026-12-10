@@ -37,7 +37,7 @@ export default function StoreEditor({ storeId, basics }) {
   const setWa = (k, v) => setForm({ ...form, whatsapp: { ...form.whatsapp, [k]: v } })
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       <div className="space-y-6">
         <form
           className="card space-y-2"

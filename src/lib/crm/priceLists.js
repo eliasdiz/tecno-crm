@@ -1,8 +1,8 @@
 // Listas de precios de proveedores.
 //
 // Los proveedores le mandan a Andrés por WhatsApp sus listas actualizadas
-// (texto, foto o PDF) a toda hora. El worker `worker/proveedores.js` lee
-// esos chats cada hora y le pasa aquí los mensajes nuevos: cada lista se lee
+// (texto, foto, PDF o Excel), por chat o por su canal de WhatsApp. El worker
+// `worker/proveedores.js` lee esos chats y canales cada hora y le pasa aquí los mensajes nuevos: cada lista se lee
 // con IA y actualiza la tabla `prices` (los cambios quedan en priceHistory).
 // No se le escribe nada a ningún proveedor.
 
@@ -44,6 +44,7 @@ const LIST_SCHEMA = {
 const LIST_INSTRUCTION = `Eres un asistente que lee las listas de precios que los proveedores mayoristas de tecnología de Medellín (Colombia) mandan por WhatsApp, y extrae cada precio.
 Reglas:
 - Los precios están en pesos colombianos. Interpreta abreviaturas: "1.250" o "1250" en contexto de celulares = 1.250.000; "1'250.000" = 1250000; "850k" = 850000; "1.2M" = 1200000. Devuelve siempre el número completo.
+- Si la lista viene de un Excel, llega como texto: una sección "## Hoja: <nombre>" por hoja y una fila por renglón con las columnas separadas por " | ". La primera fila suele ser el encabezado (modelo, capacidad, precio…) y el nombre de la hoja puede indicar el estado o la marca.
 - Las listas suelen venir por secciones con títulos ("📱 NUEVOS", "USADOS", "SAMSUNG", "EXHIBICIÓN"): el título aplica a todos los renglones que siguen hasta el próximo título.
 - Un ítem por cada combinación de modelo + capacidad + estado. Si varios colores tienen el mismo precio, un solo ítem. Si un color tiene precio distinto, ítems aparte con su color.
 - "Nuevo", "sellado", "en caja" → nuevo. "Usado", "exhibición", "como nuevo", "reacondicionado", "batería 85%" → usado (pon la batería y detalles en descripcion). Si no se sabe, deja estado vacío.
@@ -51,7 +52,7 @@ Reglas:
 - Ignora saludos, horarios, condiciones de venta, números de cuenta y publicidad.
 - No inventes productos ni precios. Si el mensaje no trae precios, sinPrecios=true e items=[].`
 
-async function parseList({ text, image }) {
+export async function parseList({ text, image }) {
   return extractJson({
     instruction: LIST_INSTRUCTION,
     text: text || '(lista adjunta en imagen o PDF)',
@@ -77,7 +78,8 @@ async function savePrices(supplier, items) {
 /**
  * Lee los mensajes nuevos de un proveedor.
  * `messages`: [{ id, at, text, hasImage, fromMe }] tal como salen del chat.
- * `loadMedia(id)`: descarga la foto/PDF de un mensaje → { mimeType, data } o null.
+ * `loadMedia(id)`: descarga el adjunto de un mensaje → { mimeType, data } (foto o
+ *   PDF, la IA lo ve), { text } (Excel o CSV ya pasado a texto) o null.
  * Devuelve { leidos, precios, cambios, errores }.
  */
 export async function ingestSupplierMessages(supplier, messages, { loadMedia } = {}) {
@@ -99,7 +101,13 @@ export async function ingestSupplierMessages(supplier, messages, { loadMedia } =
     try {
       let items
       let status = 'leido'
-      const fingerprint = !msg.hasImage && msg.text ? contentFingerprint(msg.text) : null
+      const media = msg.hasImage ? await loadMedia?.(msg.id) : null
+      // Huella del texto (o del Excel) para no releer con IA la misma lista.
+      const fingerprint = media?.text
+        ? contentFingerprint(media.text)
+        : !msg.hasImage && msg.text
+          ? contentFingerprint(msg.text)
+          : null
 
       // La misma lista reenviada: no se gasta IA, pero se renuevan los precios
       // (el proveedor los volvió a confirmar).
@@ -111,15 +119,14 @@ export async function ingestSupplierMessages(supplier, messages, { loadMedia } =
         items = repeated.parsedItems ?? []
         status = 'repetido'
       } else {
-        const image = msg.hasImage ? await loadMedia?.(msg.id) : null
-        if (msg.hasImage && !image) {
-          if (!msg.text) {
-            await col.updateOne({ waId: msg.id }, { $set: { ...base, status: 'no_soportado', processedAt: new Date() } }, { upsert: true })
-            lastOk = msg.at
-            continue
-          }
+        if (msg.hasImage && !media && !msg.text) {
+          await col.updateOne({ waId: msg.id }, { $set: { ...base, status: 'no_soportado', processedAt: new Date() } }, { upsert: true })
+          lastOk = msg.at
+          continue
         }
-        const parsed = await parseList({ text: msg.text, image })
+        const parsed = media?.text
+          ? await parseList({ text: [msg.text, media.text].filter(Boolean).join('\n\n') })
+          : await parseList({ text: msg.text, image: media })
         if (!parsed) throw new Error('La IA no devolvió una lista válida')
         items = parsed.sinPrecios ? [] : parsed.items ?? []
         if (!items.length) status = 'sin_precios'

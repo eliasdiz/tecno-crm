@@ -54,8 +54,8 @@ activo: son los minutos de pausa de la tienda, y cada mensaje suyo los renueva.
 ### Lector de listas de proveedores
 
 `npm run proveedores -- --store <id>` se vincula (con su propia sesión) al WhatsApp donde los proveedores mandan sus listas. Al
-arrancar y luego cada `PRICE_SYNC_MINUTES` (60) mira los chats de los proveedores activos del panel. Cada mensaje
-nuevo que traiga cifras, una foto o un PDF se lee con IA y actualiza `prices`. La misma lista reenviada no gasta IA
+arrancar y luego cada `PRICE_SYNC_MINUTES` (60) mira los chats y canales de los proveedores activos del panel (para leer un canal, ese WhatsApp tiene que seguirlo). Cada mensaje
+nuevo que traiga cifras, una foto, un PDF o un Excel (.xlsx/CSV) se lee con IA y actualiza `prices`. La misma lista reenviada no gasta IA
 y solo renueva la fecha de los precios.
 
 - **No envía nada ni marca chats como leídos.** Solo abre los chats de los números registrados en /proveedores.
@@ -69,7 +69,7 @@ y solo renueva la fecha de los precios.
 
 ```
 WhatsApp de Andrés ─► worker/proveedores.js (cada hora, solo lee)
-                        └─ chats de proveedores ─► IA lee la lista (texto, foto, PDF) ─► tabla de precios
+                        └─ chats y canales de proveedores ─► IA lee la lista (texto, foto, PDF, Excel) ─► tabla de precios
 
 WhatsApp del bot ──► worker/whatsapp.js
               ├─ foto de cliente con pedido abierto ─► lee el comprobante ─► avisa al encargado
@@ -85,7 +85,8 @@ Panel (Next) ─► outbox ─► worker envía
 | Carpeta | Qué hay |
 |---|---|
 | `worker/whatsapp.js` | Bot: conexión a WhatsApp, enrutamiento, modo prueba, envío de `outbox` |
-| `worker/proveedores.js` | Lector de listas: lee cada hora los chats de proveedores |
+| `worker/proveedores.js` | Lector de listas: lee cada hora los chats y canales de proveedores |
+| `worker/consultas.js` · `src/lib/crm/supplierQueries.js` | Le confirma al proveedor un precio con dudas antes de cotizarlo (desde el WhatsApp del lector) |
 | `src/lib/agents/salesAgent.js` | Agente A: prompt, herramientas, puntaje de intención |
 | `src/lib/agents/receipts.js` | Lectura de comprobantes de transferencia |
 | `src/lib/crm/priceLists.js` | Lectura de listas de proveedores con IA |

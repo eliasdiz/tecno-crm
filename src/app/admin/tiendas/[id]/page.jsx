@@ -16,7 +16,7 @@ export default async function StoreAdminPage({ params }) {
     <div className="space-y-6">
       <PageTitle
         right={
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <Link href="/admin" className="text-sm text-slate-500">
               ← tiendas
             </Link>
@@ -39,7 +39,7 @@ export default async function StoreAdminPage({ params }) {
 
       <section className="card overflow-x-auto">
         <h2 className="mb-2 font-semibold">Usuarios de la tienda</h2>
-        <table className="table">
+        <table className="table table-stack">
           <thead>
             <tr>
               <th>Usuario</th>
@@ -54,9 +54,9 @@ export default async function StoreAdminPage({ params }) {
                 <td>
                   {u.name || '—'} <span className="text-xs text-slate-500">{u.email}</span>
                 </td>
-                <td>{ROLES[u.role]}</td>
-                <td className="text-xs">{u.active ? 'activo' : 'inactivo'}</td>
-                <td className="text-xs text-slate-500">{fmtDate(u.lastLoginAt)}</td>
+                <td data-label="Rol">{ROLES[u.role]}</td>
+                <td data-label="Estado" className="text-xs">{u.active ? 'activo' : 'inactivo'}</td>
+                <td data-label="Último ingreso" className="text-xs text-slate-500">{fmtDate(u.lastLoginAt)}</td>
               </tr>
             ))}
             {users.length === 0 && (

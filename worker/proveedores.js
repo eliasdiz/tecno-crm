@@ -1,7 +1,10 @@
 // Lector de listas de proveedores. Se vincula por QR al WhatsApp donde los
-// proveedores mandan sus listas (el de Andrés) y cada hora lee los chats de
-// los proveedores registrados en el panel. SOLO LEE: no envía mensajes, no
-// marca chats como leídos y no toca ningún otro chat.
+// proveedores mandan sus listas (el de Andrés) y cada hora lee los chats y los
+// canales de WhatsApp de los proveedores registrados en el panel (texto, foto,
+// PDF o Excel). Para leer un canal, ese WhatsApp tiene que seguirlo.
+// Lo único que envía son las consultas a proveedores cuando un precio tiene
+// dudas (worker/consultas.js: con horario, pausas y tope diario). No marca
+// chats como leídos ni toca ningún otro chat.
 //
 //   npm run proveedores -- --store la-manzana            lee cada PRICE_SYNC_MINUTES (60)
 //   npm run proveedores -- --store la-manzana --once     lee una vez y se cierra (cron del sistema)
@@ -13,7 +16,10 @@ import pkg from 'whatsapp-web.js'
 import qrcode from 'qrcode-terminal'
 import { getDb } from '../src/lib/db.js'
 import { normalizePhone } from '../src/lib/util.js'
-import { listSuppliers } from '../src/lib/crm/prices.js'
+import { listSuppliers, saveFollowedChannels } from '../src/lib/crm/prices.js'
+import { mediaForList } from './media.js'
+import { handleLogout, lockSession } from './session.js'
+import { startSupplierQueries } from './consultas.js'
 import {
   FIRST_SYNC_HOURS,
   ingestSupplierMessages,
@@ -28,12 +34,17 @@ const current = await watchStore(STORE_ID)
 const ONCE = process.argv.includes('--once')
 const EVERY_MIN = Number(process.env.PRICE_SYNC_MINUTES || 60)
 const FETCH_LIMIT = 100
+// Los canales se leen siempre (no traen hora del último mensaje): basta con los últimos.
+const CHANNEL_FETCH_LIMIT = 40
 const MEDIA_TYPES = new Set(['image', 'document'])
 
 const log = (...args) => console.log(new Date().toLocaleTimeString('es-CO'), ...args)
 
+const SESSION = `listas-${STORE_ID}`
+lockSession(SESSION)
+
 const client = new Client({
-  authStrategy: new LocalAuth({ clientId: `listas-${STORE_ID}` }),
+  authStrategy: new LocalAuth({ clientId: SESSION }),
   puppeteer: {
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -66,13 +77,34 @@ function toPlain(msg) {
   }
 }
 
-async function downloadMedia(msg) {
-  const media = await msg.downloadMedia().catch(() => null)
-  if (!media?.data) return null
-  const mimeType = media.mimetype.split(';')[0]
-  // La IA lee fotos y PDF. Excel u otros formatos quedan como "no_soportado".
-  if (!/^image\/|^application\/pdf$/.test(mimeType)) return null
-  return { mimeType, data: media.data }
+const downloadMedia = (msg) => mediaForList(msg, log)
+
+let channelsLogged = null
+
+// Canales que sigue este WhatsApp. Se guardan para elegirlos en el panel.
+async function followedChannels() {
+  try {
+    // WhatsApp Web carga los canales un rato después de conectar: si viene
+    // vacío, se reintenta unas veces antes de darlo por vacío.
+    let channels = []
+    for (let attempt = 0; attempt < 6; attempt++) {
+      channels = (await client.getChannels()).filter((c) => c?.id?._serialized)
+      if (channels.length) break
+      await new Promise((r) => setTimeout(r, 10000))
+    }
+    if (!channelsLogged || channels.length !== channelsLogged) {
+      log(`📢 Canales que sigue este WhatsApp: ${channels.length}${channels.length ? ` (${channels.map((c) => c.name).join(', ')})` : ''}`)
+      channelsLogged = channels.length
+    }
+    await saveFollowedChannels(
+      STORE_ID,
+      channels.map((c) => ({ id: c.id._serialized, name: c.name })),
+    )
+    return channels
+  } catch (error) {
+    console.error('[canales]', error.message)
+    return []
+  }
 }
 
 let running = false
@@ -85,27 +117,59 @@ async function syncAll(reason) {
   try {
     const suppliers = await listSuppliers(STORE_ID, { onlyActive: true })
     if (!suppliers.length) {
+      await followedChannels()
       log('ℹ️  No hay proveedores activos en el panel: nada que leer.')
       return
     }
-    const byPhone = new Map(suppliers.map((s) => [s.phone, s]))
+    const key = (s) => String(s._id)
+    const byPhone = new Map(suppliers.filter((s) => s.phone).map((s) => [s.phone, s]))
+    const byChannel = new Map(suppliers.filter((s) => s.channelId).map((s) => [s.channelId, s]))
+    // Mensajes de cada proveedor, juntando su chat y su canal: así su puntero
+    // de "último mensaje leído" avanza una sola vez y no se salta nada.
+    const inbox = new Map()
+    const add = (supplier, raw) => {
+      if (!inbox.has(key(supplier))) inbox.set(key(supplier), { supplier, raw: [] })
+      inbox.get(key(supplier)).raw.push(...raw)
+    }
 
-    // Solo los chats con actividad desde la última lectura de cada proveedor.
+    // Chats: solo los que tuvieron actividad desde la última lectura.
     const oldest = Math.min(
       ...suppliers.map((s) => new Date(s.sync?.lastMessageAt ?? Date.now() - FIRST_SYNC_HOURS * 3600000).getTime()),
     )
-    const chats = (await client.getChats()).filter((c) => !c.isGroup && c.timestamp * 1000 > oldest)
+    if (byPhone.size) {
+      const chats = (await client.getChats()).filter((c) => !c.isGroup && !c.isChannel && c.timestamp * 1000 > oldest)
+      for (const chat of chats) {
+        const phone = await chatPhone(chat)
+        const supplier = phone && byPhone.get(phone)
+        if (!supplier) continue
+        try {
+          add(supplier, await chat.fetchMessages({ limit: FETCH_LIMIT }))
+        } catch (error) {
+          console.error(`[chat ${supplier.name}]`, error.message)
+        }
+      }
+    }
+
+    // Canales: la lista se refresca siempre (para el panel); se leen los asignados.
+    const channels = await followedChannels()
+    for (const channel of channels) {
+      const supplier = byChannel.get(channel.id._serialized)
+      if (!supplier) continue
+      try {
+        add(supplier, await channel.fetchMessages({ limit: CHANNEL_FETCH_LIMIT }))
+      } catch (error) {
+        console.error(`[canal ${supplier.name}]`, error.message)
+      }
+    }
+    const missing = [...byChannel.values()].filter((s) => !channels.some((c) => c.id._serialized === s.channelId))
+    for (const s of missing) log(`⚠️  ${s.name}: este WhatsApp no sigue su canal (${s.channelName || s.channelId}). Síguelo para leer sus listas.`)
 
     const found = new Set()
-    for (const chat of chats) {
-      const phone = await chatPhone(chat)
-      const supplier = phone && byPhone.get(phone)
-      if (!supplier) continue
-      found.add(supplier.phone)
+    for (const { supplier, raw } of inbox.values()) {
+      found.add(key(supplier))
       try {
-        const raw = await chat.fetchMessages({ limit: FETCH_LIMIT })
         const byId = new Map(raw.map((m) => [m.id._serialized, m]))
-        const summary = await ingestSupplierMessages(supplier, raw.map(toPlain), {
+        const summary = await ingestSupplierMessages(supplier, [...byId.values()].map(toPlain), {
           loadMedia: (id) => (byId.has(id) ? downloadMedia(byId.get(id)) : null),
         })
         results.push({ supplierId: supplier._id, name: supplier.name, ...summary })
@@ -123,7 +187,7 @@ async function syncAll(reason) {
 
     // Los que no escribieron desde la última vez igual quedan con la hora de revisión.
     const db = await getDb()
-    const quiet = suppliers.filter((s) => !found.has(s.phone)).map((s) => s._id)
+    const quiet = suppliers.filter((s) => !found.has(key(s))).map((s) => s._id)
     if (quiet.length) await db.collection('suppliers').updateMany({ _id: { $in: quiet } }, { $set: { 'sync.lastRunAt': new Date() } })
 
     const totals = results.reduce((t, r) => ({ precios: t.precios + (r.precios ?? 0), cambios: t.cambios + (r.cambios ?? 0) }), { precios: 0, cambios: 0 })
@@ -144,15 +208,28 @@ client.on('qr', (qr) => {
 })
 client.on('authenticated', () => log('🔐 Sesión autenticada'))
 client.on('auth_failure', (m) => log('❌ Falló la autenticación:', m))
-client.on('disconnected', (reason) => log('❌ WhatsApp desconectado:', reason))
+let ready = false
+client.on('disconnected', (reason) => {
+  ready = false
+  log('❌ WhatsApp desconectado:', reason)
+})
+handleLogout(client, SESSION, log)
+
+// WhatsApp Web a veces recarga la página y vuelve a emitir "ready": la
+// lectura programada se arma una sola vez.
+let scheduled = false
 
 client.on('ready', async () => {
+  ready = true
   log(`✅ Lector de listas de ${current.store.name} listo. ${ONCE ? 'Una sola lectura.' : `Lee cada ${EVERY_MIN} min.`}`)
   // WhatsApp Web termina de cargar el historial unos segundos después de "ready".
   await new Promise((r) => setTimeout(r, 8000))
-  await syncAll('arranque')
+  await syncAll(scheduled ? 'reconexión' : 'arranque')
   if (ONCE) return shutdown()
+  if (scheduled) return
+  scheduled = true
   setInterval(() => syncAll('programada'), EVERY_MIN * 60000)
+  startSupplierQueries({ client, storeId: STORE_ID, log, chatPhone, isReady: () => ready })
 })
 
 async function shutdown() {

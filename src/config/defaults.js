@@ -32,6 +32,15 @@ export const DEFAULT_SETTINGS = {
   // Un precio de una lista de proveedor se le da al cliente si tiene menos de
   // estas horas. 48 cubre el domingo (cerrado) sin dejar al bot sin precios.
   precioVigenteHoras: 48,
+
+  // Confirmación con el proveedor: si el precio más barato tiene dudas (sin
+  // estado, usado sin batería o promo muy barata), se le pregunta por WhatsApp
+  // desde el número del lector antes de dárselo al cliente.
+  consultarProveedores: true,
+  consultaEsperaMin: 20, // minutos esperando respuesta antes de dar otra opción
+  consultaTopeDia: 20, // máximo de preguntas por día (toda la tienda)
+  consultaHoraInicio: 8, // solo se envían de 8:00…
+  consultaHoraFin: 20, // …a 19:59 (hora de Bogotá)
 }
 
 export const DEFAULT_WHATSAPP = {

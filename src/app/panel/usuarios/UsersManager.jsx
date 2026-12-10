@@ -25,7 +25,7 @@ export default function UsersManager({ users, meId }) {
     })
 
   return (
-    <div className="grid gap-6 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
       <form
         className="card space-y-2"
         onSubmit={(e) => {
@@ -51,7 +51,7 @@ export default function UsersManager({ users, meId }) {
       </form>
 
       <div className="card overflow-x-auto md:col-span-2">
-        <table className="table">
+        <table className="table table-stack">
           <thead>
             <tr>
               <th>Usuario</th>
@@ -63,11 +63,11 @@ export default function UsersManager({ users, meId }) {
           <tbody>
             {users.map((u) => (
               <tr key={u._id} className={u.active ? '' : 'opacity-50'}>
-                <td>
+                <td className="font-medium md:font-normal">
                   {u.name || '—'}
-                  <div className="text-xs text-slate-500">{u.email}</div>
+                  <div className="text-xs font-normal text-slate-500">{u.email}</div>
                 </td>
-                <td>
+                <td data-label="Rol">
                   <select
                     className="input w-32"
                     value={u.role}
@@ -81,8 +81,8 @@ export default function UsersManager({ users, meId }) {
                     ))}
                   </select>
                 </td>
-                <td className="text-xs text-slate-500">{fmtDate(u.lastLoginAt)}</td>
-                <td className="space-x-2 whitespace-nowrap text-xs">
+                <td data-label="Último ingreso" className="text-xs text-slate-500">{fmtDate(u.lastLoginAt)}</td>
+                <td className="space-x-3 whitespace-nowrap pt-2 text-sm md:text-xs">
                   <button
                     className="text-brand-text hover:underline"
                     disabled={pending}

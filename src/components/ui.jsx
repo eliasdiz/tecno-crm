@@ -48,8 +48,8 @@ export function Score({ value }) {
 
 export function PageTitle({ children, right }) {
   return (
-    <div className="mb-4 flex items-center justify-between">
-      <h1 className="text-xl font-semibold">{children}</h1>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="min-w-0 break-words text-xl font-semibold">{children}</h1>
       {right}
     </div>
   )

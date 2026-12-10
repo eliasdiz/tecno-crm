@@ -18,18 +18,46 @@ export default async function ConversationsPage({ searchParams }) {
   return (
     <div>
       <PageTitle>Conversaciones</PageTitle>
-      <div className="mb-3 flex gap-2 text-sm">
+      <div className="mb-3 flex flex-wrap gap-2 text-sm">
         {['', 'nuevo', 'cotizando', 'interesado', 'pago_pendiente', 'pagado', 'perdido'].map((s) => (
           <Link
             key={s || 'todas'}
             href={s ? `/panel/conversaciones?etapa=${s}` : '/panel/conversaciones'}
-            className={`rounded-full px-3 py-1 ${stage === s || (!stage && !s) ? 'bg-brand text-brand-ink' : 'bg-white border border-slate-200'}`}
+            className={`whitespace-nowrap rounded-full px-3 py-1 ${stage === s || (!stage && !s) ? 'bg-brand text-brand-ink' : 'bg-white border border-slate-200'}`}
           >
             {s ? s.replace('_', ' ') : 'todas'}
           </Link>
         ))}
       </div>
-      <div className="card overflow-x-auto">
+      {/* Celular: una tarjeta por conversación */}
+      <ul className="space-y-2 md:hidden">
+        {leads.map((l) => (
+          <li key={l.phone}>
+            <Link href={`/panel/conversaciones/${l.phone}`} className="card block space-y-1.5 p-3 hover:border-slate-300">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-brand-text">{l.name || 'Sin nombre'}</p>
+                  <p className="text-xs text-slate-500">+{l.phone}</p>
+                </div>
+                <span className="shrink-0 text-xs text-slate-400">{fmtDate(l.lastMessageAt)}</span>
+              </div>
+              <p className="truncate text-sm text-slate-600">{l.messages?.[0]?.content ?? ''}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge value={l.stage} />
+                <Score value={l.score} />
+                {l.interest && <span className="text-xs text-slate-500">{describeProduct(l.interest)}</span>}
+                {l.botPausedUntil && new Date(l.botPausedUntil) > new Date() && (
+                  <span className="badge bg-amber-100 text-amber-800">bot en pausa</span>
+                )}
+                {l.needsHuman && <span className="badge bg-rose-100 text-rose-800">pide encargado</span>}
+              </div>
+            </Link>
+          </li>
+        ))}
+        {leads.length === 0 && <li className="card py-6 text-center text-sm text-slate-500">Todavía no hay conversaciones.</li>}
+      </ul>
+
+      <div className="card hidden overflow-x-auto md:block">
         <table className="table">
           <thead>
             <tr>

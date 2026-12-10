@@ -154,21 +154,23 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
               <div className="space-y-2 pt-2 md:col-span-2">
                 <h3 className="font-semibold">Horario</h3>
                 <p className="text-xs text-slate-500">El asesor lo usa para decir si están abiertos. En la página sale así: «{formatHoursText(b.hours)}»</p>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {DAY_ORDER.map((d) => {
                     const h = b.hours[d]
                     return (
-                      <div key={d} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2">
-                        <span className="w-20 text-sm">{DAY_NAMES[d]}</span>
+                      <div key={d} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-slate-200 px-3 py-2">
+                        <span className="w-20 shrink-0 text-sm">{DAY_NAMES[d]}</span>
                         <label className="flex items-center gap-1 text-xs text-slate-500">
                           <input type="checkbox" checked={Boolean(h)} onChange={(e) => setHour(d, e.target.checked ? ['09:00', '18:00'] : null)} />
                           Abre
                         </label>
                         {h ? (
                           <>
-                            <input type="time" className="input w-28" value={h[0]} onChange={(e) => setHour(d, [e.target.value, h[1]])} />
-                            <span className="text-xs text-slate-400">a</span>
-                            <input type="time" className="input w-28" value={h[1]} onChange={(e) => setHour(d, [h[0], e.target.value])} />
+                            <span className="flex items-center gap-1.5">
+                              <input type="time" className="input w-[6.5rem] px-2" value={h[0]} onChange={(e) => setHour(d, [e.target.value, h[1]])} />
+                              <span className="text-xs text-slate-400">a</span>
+                              <input type="time" className="input w-[6.5rem] px-2" value={h[1]} onChange={(e) => setHour(d, [h[0], e.target.value])} />
+                            </span>
                           </>
                         ) : (
                           <span className="text-sm text-slate-400">Cerrado</span>
@@ -202,7 +204,7 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
                   {l.heroTitle[2]}
                 </p>
               </div>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field label="Texto pequeño encima del título" hint="Ej.: tu dirección o «Centro de Medellín»">
                   <TextInput value={l.eyebrow} onChange={(v) => setL({ eyebrow: v })} />
                 </Field>
@@ -228,7 +230,7 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
               <div className="space-y-2 rounded-xl border border-slate-200 p-3">
                 <h3 className="font-semibold">Promoción (franja de arriba)</h3>
                 <p className="text-xs text-slate-500">Déjala vacía si no tienes promoción. Al tocarla, el cliente abre WhatsApp con el mensaje de abajo.</p>
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <Field label="Título en negrilla">
                     <TextInput value={l.promo.title} onChange={(v) => setL({ promo: { ...l.promo, title: v } })} placeholder="iPhone 18 Pro a cuotas" />
                   </Field>
@@ -261,7 +263,7 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
                 render={(p, set) => (
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <ImagePicker value={p.img} onChange={(img) => set({ img })} />
-                    <div className="grid flex-1 gap-3 sm:grid-cols-2">
+                    <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
                       <Field label="Nombre" className="sm:col-span-2">
                         <TextInput value={p.name} onChange={(name) => set({ name })} placeholder="iPhone 17 Pro Max" />
                       </Field>
@@ -302,7 +304,7 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
                         </Field>
                       )}
                     </div>
-                    <div className="grid flex-1 gap-3 sm:grid-cols-2">
+                    <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
                       <Field label="Título">
                         <TextInput value={c.title} onChange={(title) => set({ title })} placeholder="Accesorios" />
                       </Field>
@@ -333,7 +335,7 @@ export default function PageEditor({ initial, storeUrl, publicUrl, brandSection 
                 title={(w, i) => w.title || `Razón ${i + 1}`}
                 max={8}
                 render={(w, set) => (
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <Field label="Ícono">
                       <Select value={w.icon} onChange={(icon) => set({ icon })} options={WHY_ICON_OPTIONS} />
                     </Field>
