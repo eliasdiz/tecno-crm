@@ -1,5 +1,6 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
+import { Binary } from 'mongodb'
+import { getDb } from '../db.js'
 import { extractJson } from '../llm.js'
 import { attachReceipt } from '../crm/orders.js'
 import { appendMessage } from '../crm/leads.js'
@@ -21,15 +22,38 @@ const RECEIPT_SCHEMA = {
   required: ['esComprobante'],
 }
 
-// Cada tienda guarda sus comprobantes en su carpeta.
+// Los comprobantes se guardan en Mongo (colección receiptFiles, _id =
+// '<storeId>:<archivo>'): el worker corre en la VPS y el panel en Vercel, no
+// comparten disco. Los de antes quedaron en storage/comprobantes/<tienda>/.
 export const RECEIPTS_DIR = path.resolve(process.cwd(), 'storage', 'comprobantes')
+const RECEIPT_MAX_BYTES = 15 * 1024 * 1024 // un documento de Mongo admite hasta 16 MB
+
+const CONTENT_TYPES = { jpg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' }
+
+export async function getReceiptFile(storeId, fileName) {
+  const db = await getDb()
+  const doc = await db.collection('receiptFiles').findOne({ _id: `${storeId}:${fileName}` })
+  return doc ? { data: Buffer.from(doc.data.buffer), contentType: doc.contentType } : null
+}
 
 export async function handleReceipt(order, image) {
-  const dir = path.join(RECEIPTS_DIR, order.storeId)
-  await fs.mkdir(dir, { recursive: true })
   const ext = image.mimeType.includes('png') ? 'png' : image.mimeType.includes('pdf') ? 'pdf' : 'jpg'
   const fileName = `${order.code}-${Date.now()}.${ext}`
-  await fs.writeFile(path.join(dir, fileName), Buffer.from(image.data, 'base64'))
+  const data = Buffer.from(image.data, 'base64')
+  if (data.length <= RECEIPT_MAX_BYTES) {
+    const db = await getDb()
+    await db.collection('receiptFiles').insertOne({
+      _id: `${order.storeId}:${fileName}`,
+      storeId: order.storeId,
+      orderId: order._id,
+      contentType: CONTENT_TYPES[ext],
+      size: data.length,
+      data: new Binary(data),
+      createdAt: new Date(),
+    })
+  } else {
+    console.error(`[receipts] ${fileName} pesa ${data.length} bytes: no se guarda el archivo`)
+  }
 
   let extracted = null
   if (!image.mimeType.includes('pdf')) {

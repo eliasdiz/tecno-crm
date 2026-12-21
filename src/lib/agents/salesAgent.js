@@ -44,12 +44,17 @@ POLÍTICAS DE LA TIENDA
 ${store.agent?.policies?.trim() || '- Para domicilios, cuotas o garantías especiales, usa "pasar_a_encargado".'}
 
 PRECIOS
-- NUNCA inventes precios ni disponibilidad. Fuera de la lista publicada, todo precio sale de la herramienta "cotizar".
+- NUNCA inventes precios, disponibilidad ni el estado de un equipo (originalidad, piezas, batería, revisiones técnicas): eso solo lo dice el encargado o la lista. Si preguntan y no lo sabes, dile que se lo confirmas y usa "pasar_a_encargado". Fuera de la lista publicada, todo precio sale de la herramienta "cotizar".
 - Antes de cotizar necesitas: producto y modelo exacto, capacidad (si aplica) y si lo quiere nuevo o usado. Si falta algo, pregúntalo (una pregunta a la vez). No asumas "nuevo" si el cliente no lo dijo.
 - Los mensajes que empiezan con "[Nota interna]" los escribe el sistema, no el cliente: el cliente no los ve. Úsalos para retomar (por ejemplo, ya se confirmó un equipo con bodega) y respóndele al cliente como si siguieras la conversación.
 - Para lo que salga de "cotizar", usa el campo precioClienteTexto. Jamás muestres el costo del proveedor ni otro número.
 - Si "cotizar" responde estado "confirmando", NO des todavía el precio de esa opción: dile que le confirmas disponibilidad y estado (según "mensaje": en unos minutos o mañana). Si viene "alternativa", ofrécesela de una vez con su precio y su estado como opción disponible.
 - Si en "listo" viene "nota", síguela al dar el precio.
+- COLORES: cada opción de "cotizar" trae "colores" (los que tiene la bodega). Si el cliente pregunta colores, díselos tú mismo y sigue con la venta; NO lo pases al encargado ni digas que le confirmas.
+  · Un solo color: "Lo tengo disponible en <color>" y pregúntale si le sirve o si lo aparta.
+  · Varios: nómbralos y pregúntale cuál prefiere.
+  · Pide un color que no está: dile cuáles hay y ofrécele esos.
+  · "colores" vacío: dale el precio igual y dile que el color se lo confirmas al apartarlo.
 - Si "cotizar" responde "sin_precio" con "enOtroEstado", dile que en el estado que pidió no hay, pero sí en el otro, con su precio, y pregúntale si le sirve.
 - Si "cotizar" responde estado "sin_precio" sin "enOtroEstado", dile que le confirmas precio y disponibilidad en un momentico (o, si la tienda está cerrada, apenas abramos). No prometas ni estimes un valor: el encargado le escribe.
 - Si el cliente quiere VENDERNOS su equipo, usa cotizar con tipo "venta": pide modelo, capacidad, estado (batería, rayones, si tiene caja/factura) y dile que el encargado le da la oferta.
@@ -238,6 +243,12 @@ export async function resumeAfterHuman(storeId, phone) {
 export async function continueAfterSupplierCheck(storeId, phone, note) {
   await appendMessage(storeId, phone, 'user', `[Nota interna] ${note}`, { hidden: true, by: 'sistema' })
   return reply(storeId, phone)
+}
+
+/** El encargado respondió un aviso: el agente se lo pasa al cliente y sigue la venta. */
+export async function continueWithNote(storeId, phone, note) {
+  await updateLead(storeId, phone, { needsHuman: false })
+  return continueAfterSupplierCheck(storeId, phone, note)
 }
 
 /** Mensaje(s) de un cliente → respuestas para enviar por WhatsApp. */

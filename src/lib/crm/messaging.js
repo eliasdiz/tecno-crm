@@ -33,11 +33,22 @@ export async function createAlert(storeId, { type, phone = null, text, ref = nul
   await db.collection('alerts').insertOne({ storeId, type, phone, text, ref, read: false, createdAt: new Date() })
 }
 
+// Avisos que el encargado puede responder desde su WhatsApp para que el
+// agente se lo pase al cliente (ver managerReplies.js). Pagos y pedidos no:
+// esos se confirman en el panel.
+export const RELAY_TYPES = new Set(['sin_precio', 'compra_a_cliente', 'handoff', 'lead_caliente', 'consulta'])
+export const REPLY_HINT = '↩️ Responde a este mensaje (deslízalo a la derecha) y se lo paso al cliente.'
+
 // Aviso al encargado: en el panel y, si la tienda tiene encargado, por WhatsApp.
-export async function notifyManager(storeId, { type, phone, text, ref }) {
+// `product` va con el aviso para poder guardar el precio si el encargado lo responde.
+export async function notifyManager(storeId, { type, phone, text, ref, product = null }) {
   await createAlert(storeId, { type, phone, text, ref })
   const store = await getStore(storeId)
   if (store?.whatsapp.managerPhone) {
-    await queueMessage(storeId, store.whatsapp.managerPhone, text, { kind: 'encargado' })
+    const relay = phone && RELAY_TYPES.has(type)
+    await queueMessage(storeId, store.whatsapp.managerPhone, relay ? `${text}\n${REPLY_HINT}` : text, {
+      kind: 'encargado',
+      meta: phone ? { alert: { type, phone, ref: ref ?? null, product, answeredAt: null } } : {},
+    })
   }
 }

@@ -10,8 +10,9 @@ import {
   nextOpening,
   formatCOP,
 } from '../src/lib/util.js'
-import { normalizeHistory } from '../src/lib/llm.js'
+import { normalizeHistory, stripToolEcho } from '../src/lib/llm.js'
 import { receiptWarnings } from '../src/lib/crm/orders.js'
+import { listColors } from '../src/lib/crm/quotes.js'
 
 const HOURS = { 0: null, 1: ['09:00', '19:00'], 2: ['09:00', '19:00'], 3: ['09:00', '19:00'], 4: ['09:00', '19:00'], 5: ['09:00', '19:00'], 6: ['09:00', '17:00'] }
 
@@ -36,6 +37,11 @@ test('productMatches no confunde variantes del mismo número', () => {
   assert.ok(!m('Galaxy S24', 'Galaxy S24 Ultra'))
   assert.ok(m('Apple iPhone 15 Pro', 'iPhone 15 Pro'))
   assert.ok(m('Galaxy A55', 'Samsung Galaxy A55 5G'))
+  // Sin la palabra "iPhone" (pasó en la prueba real: "Apple 14 Pro Max").
+  assert.ok(m('14 Pro Max', 'iPhone 14 Pro Max'))
+  assert.ok(m('IPHONE 14 PRO MAX', '14 Pro Max'))
+  assert.ok(!m('14 Pro', 'iPhone 14 Pro Max'))
+  assert.ok(!m('iPad 10', '10'))
   assert.ok(m('Apple Watch SE 3', 'Watch SE 3 (44mm)'))
   assert.ok(!m('Watch SE 3 40mm', 'Watch SE 3 (44mm)'))
 })
@@ -207,4 +213,27 @@ test('cleanStoreContent limpia el formulario de Mi página', async () => {
   bad({ business: { ...form.business, name: '' } })
   bad({ business: { ...form.business, hours: { 1: ['18:00', '09:00'] } } })
   assert.equal(formatHoursText({ 0: null, 1: ['09:00', '18:00'] }), 'Lunes, 9:00 a. m. a 6:00 p. m. Martes a domingo cerrado.')
+})
+
+test('stripToolEcho quita la narración de herramientas y restos de código', () => {
+  const raw = '¡Hola, Andres! ¿Lo buscas nuevo o usado? 🍎\n\n*Por ahora, registraré tu interés inicial.*\n\ntext'
+  assert.equal(stripToolEcho(raw), '¡Hola, Andres! ¿Lo buscas nuevo o usado? 🍎')
+  assert.equal(stripToolEcho('Te cuento: está en $2.128.000.\n\nVoy a registrar tu interés.'), 'Te cuento: está en $2.128.000.')
+  assert.equal(stripToolEcho('Registré con gusto tu pedido y te paso los datos.'), 'Registré con gusto tu pedido y te paso los datos.')
+})
+
+test('listColors separa los colores de la lista del proveedor', () => {
+  assert.deepEqual(listColors('Violeta'), ['Violeta'])
+  assert.deepEqual(listColors('Morado, Negro y Blanco'), ['Morado', 'Negro', 'Blanco'])
+  assert.deepEqual(listColors('Azul/Negro'), ['Azul', 'Negro'])
+  assert.deepEqual(listColors('todos los colores'), [])
+  assert.deepEqual(listColors(''), [])
+})
+
+test('costForSalePrice: el precio del encargado sale tal cual al cliente', async () => {
+  const { costForSalePrice } = await import('../src/lib/crm/managerReplies.js')
+  const settings = { margenPct: 12, margenMinimo: 60000 }
+  for (const price of [1890000, 2128000, 450000, 120000, 6990000]) {
+    assert.equal(salePrice(costForSalePrice(price, settings), settings), price)
+  }
 })

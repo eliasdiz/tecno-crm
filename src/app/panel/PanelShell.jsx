@@ -11,6 +11,7 @@ import {
   Menu,
   MessageSquare,
   Settings,
+  Smartphone,
   Store,
   Tag,
   Truck,
@@ -26,6 +27,7 @@ const ICONS = {
   '/panel/proveedores': Truck,
   '/panel/usuarios': Users,
   '/panel/pagina': Globe,
+  '/panel/whatsapp': Smartphone,
   '/panel/config': Settings,
 }
 

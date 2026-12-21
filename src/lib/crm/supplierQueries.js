@@ -33,7 +33,8 @@ export function confirmationIsFresh(price, now = new Date()) {
  * `offers` = todas las opciones del producto, de la más barata a la más cara.
  */
 export function needsConfirmation(offer, offers = [], wanted = {}, now = new Date()) {
-  if (!offer || confirmationIsFresh(offer, now)) return []
+  // El precio que dio el encargado ya está confirmado.
+  if (!offer || offer.source === 'encargado' || confirmationIsFresh(offer, now)) return []
   const reasons = []
   const estado = normalizeCondition(offer.estado)
   if (!estado) reasons.push('estado')

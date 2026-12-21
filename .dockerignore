@@ -1,0 +1,16 @@
+node_modules
+.next
+.next-*
+.git
+.github
+.env
+.env*.local
+.wwebjs_auth
+.wwebjs_cache
+storage
+docs
+tests
+scripts
+public
+.playwright-mcp
+*.log

@@ -20,6 +20,8 @@ import { MongoClient } from 'mongodb'
 //   settings        configuración editable (_id = storeId)
 //   counters        secuencias (_id = 'orders:<storeId>')
 //   storeAssets     imágenes de marca (_id = '<storeId>:logo'), ver storeAssets.js
+//   receiptFiles    comprobantes de pago (_id = '<storeId>:<archivo>'), ver agents/receipts.js
+//   waLinks         los dos WhatsApp de cada tienda (_id = '<storeId>:precios|ventas'), ver crm/whatsappLinks.js
 
 const globalCache = globalThis
 

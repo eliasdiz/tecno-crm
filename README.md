@@ -10,9 +10,11 @@ encargado cierra y verifica. El super admin crea las tiendas y les da acceso.
 
 - Next.js 14 (App Router, JavaScript) + Tailwind: landing, panel y /admin, una sola app para todas las tiendas.
 - MongoDB: tiendas, usuarios y, por tienda (`storeId`), leads, proveedores, precios y pedidos.
-- `whatsapp-web.js`: WhatsApp vinculado con QR, con dos procesos por tienda:
+- `whatsapp-web.js`: WhatsApp vinculado con QR desde **Panel → WhatsApp**, con dos procesos por tienda:
   - `worker/whatsapp.js`: el bot (clientes).
-  - `worker/proveedores.js`: lector de listas, solo lee.
+  - `worker/proveedores.js`: lector de listas (y consultas a proveedores cuando un precio tiene dudas).
+  - `worker/supervisor.js`: arranca y detiene los de todas las tiendas según el panel. Es lo que corre en la VPS.
+- Despliegue: la web en Vercel; los WhatsApp en una VPS con Docker (ver "Producción").
 - IA: Gemini o Claude (`AI_PROVIDER`), con herramientas.
 
 ## Arrancar en local
@@ -23,9 +25,26 @@ cp .env.local.example .env.local   # llena las variables (SUPERADMIN_EMAIL/PASSW
 npm run seed                       # crea tu super admin y la tienda la-manzana (se puede repetir)
 npm run llm:check                  # prueba IA + Mongo sin WhatsApp
 npm run dev                        # http://localhost:3000/la-manzana (landing), /la-manzana/login, /login (tú), /admin
-npm run whatsapp -- --store la-manzana      # otra terminal: QR del número del bot
-npm run proveedores -- --store la-manzana   # otra terminal: QR del WhatsApp donde llegan las listas
+npm run supervisor                 # otra terminal: arranca los WhatsApp que vincules en Panel → WhatsApp
+# o, a mano, una tienda a la vez (el QR sale en la consola):
+npm run whatsapp -- --store la-manzana      # QR del número del bot
+npm run proveedores -- --store la-manzana   # QR del WhatsApp donde llegan las listas
 ```
+
+## Producción
+
+- **Web → Vercel.** Se despliega con cada push a `main` si el repo está conectado al proyecto (o con `vercel --prod`).
+  Variables: las de `.env.local.example` que usa la web, sin las de la semilla.
+- **WhatsApp → VPS con Docker** (`Dockerfile`, `docker-compose.yml`). Lo despliega `.github/workflows/deploy-whatsapp.yml`.
+  Antes de la primera vez:
+  1. En la VPS: instalar Docker y darle al usuario SSH permiso para usarlo.
+  2. En GitHub → Settings → Secrets → Actions: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` y `WHATSAPP_ENV` (el `.env`
+     del servidor: `MONGODB_URI`, `MONGODB_DB`, `AI_PROVIDER`, `GOOGLE_API_KEY`, `GEMINI_MODEL`…).
+  3. En MongoDB Atlas → Network Access: agregar la IP de la VPS.
+  4. Correr el workflow (Actions → Deploy WhatsApp → Run workflow).
+  5. En el panel de cada tienda → WhatsApp → Vincular, y escanear los QR.
+
+  Revisar en la VPS: `cd ~/tecno-crm && docker compose logs -f whatsapp`.
 
 - **Landing** (`/<tienda>`, por ejemplo `/la-manzana`). La dirección completa es `PUBLIC_BASE_URL/<tienda>`. Si
   la tienda tiene un dominio propio registrado en /admin (opcional), su landing también sale en la raíz de ese
@@ -84,6 +103,7 @@ Panel (Next) ─► outbox ─► worker envía
 
 | Carpeta | Qué hay |
 |---|---|
+| `worker/supervisor.js` · `worker/link.js` · `src/lib/crm/whatsappLinks.js` | Vinculación desde el panel: el supervisor arranca los procesos; cada proceso reporta su QR, estado y latido (`waLinks`) |
 | `worker/whatsapp.js` | Bot: conexión a WhatsApp, enrutamiento, modo prueba, envío de `outbox` |
 | `worker/proveedores.js` | Lector de listas: lee cada hora los chats y canales de proveedores |
 | `worker/consultas.js` · `src/lib/crm/supplierQueries.js` | Le confirma al proveedor un precio con dudas antes de cotizarlo (desde el WhatsApp del lector) |
@@ -97,7 +117,7 @@ Panel (Next) ─► outbox ─► worker envía
 | `src/config/stores/la-manzana.js` | Semilla de la primera tienda (la usa `npm run seed`) |
 | `src/lib/stores.js`, `session.js`, `permissions.js`, `users.js` | Multi-tienda: tiendas por ruta (`/<tienda>`), sesión, roles y usuarios |
 | `src/app/admin/` | Super admin: tiendas, dominios, WhatsApp, contenido de marca, dueños |
-| `src/app/panel/` | Panel: inicio, conversaciones, pagos, precios, proveedores, configuración |
+| `src/app/panel/` | Panel: inicio, conversaciones, pagos, precios, proveedores, mi página, WhatsApp, usuarios, configuración |
 
 ## Pagos
 

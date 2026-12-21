@@ -20,10 +20,11 @@ Manzana** (Andrés), Medellín.
                          └───────▲──────────────────▲──────────────────▲────────────┘
                                  │                  │                  │
  Por cada tienda (procesos con --store <id>, cada uno con su sesión de WhatsApp):
-   WhatsApp del dueño ──► worker/proveedores.js  (cada hora, solo lee listas → prices)
-   WhatsApp del bot   ──► worker/whatsapp.js ──► Agente A (cotizar, intención, pago, encargado)
+ VPS (Docker): worker/supervisor.js arranca lo que se vincula en Panel → WhatsApp (colección waLinks)
+   Número de la tienda, sesión 1 ──► worker/proveedores.js  (cada hora lee listas → prices; consulta precios con dudas)
+   Número de la tienda, sesión 2 ──► worker/whatsapp.js ──► Agente A (cotizar, intención, pago, encargado)
 
- Next.js (una sola app para todas las tiendas):
+ Next.js en Vercel (una sola app para todas las tiendas):
    midominio.com/<tienda>        landing con su marca + chat web (mismo Agente A)
    midominio.com/<tienda>/login  login con su marca (solo sus usuarios)
    midominio.com/panel           panel de la tienda de la sesión (dueño, vendedor)
@@ -223,6 +224,8 @@ Cada proceso tiene su propia sesión de WhatsApp: `bot-<id>` y `listas-<id>`. El
 el encargado y los minutos de pausa se configuran por tienda en /admin. El dueño solo cambia el número del encargado.
 **Revisar:** con muchas tiendas son 2 Chromium por tienda. Más adelante conviene un solo proceso que maneje varias
 sesiones, o la API oficial para el bot.
+*(2026-12-14: ya no se arrancan a mano; un supervisor los arranca según el panel. Siguen siendo 2 Chromium por
+tienda, unos 300–500 MB cada uno.)*
 
 ### 2026-12-04 · El agente nunca pierde la respuesta ni filtra datos internos
 A veces Gemini escribía la respuesta en la misma vuelta en que llamaba una herramienta y después devolvía vacío. El
@@ -360,6 +363,118 @@ El riesgo de bloqueo es bajo (ver la entrada sobre mensajes masivos).
 modelos tienen que coincidir palabra por palabra; solo pueden sobrar la marca ("Apple", "Samsung", "Galaxy"…) y
 "5G". Además, si el cliente pide nuevo y solo hay usado (o al revés), el bot le ofrece el otro con su precio, y ya no
 asume "nuevo" cuando el cliente no lo dijo.
+
+### 2026-12-14 · La web sigue en Vercel; los WhatsApp van a una VPS con Docker
+Vercel no puede tener procesos encendidos con Chrome, así que se separa:
+- **Vercel** (`tecno-crm.vercel.app` y luego el dominio): landing, chat web, panel y /admin.
+- **VPS** (la consigue Sebas): un solo contenedor, `worker/supervisor.js`, que arranca los procesos de WhatsApp de
+  **todas** las tiendas. Una tienda nueva no requiere tocar el servidor: se vincula desde el panel.
+
+Las sesiones de WhatsApp viven en un volumen de Docker (`wa_auth`): un despliegue nuevo no pide QR otra vez.
+**Por qué así y no un contenedor por tienda:** con varios contenedores, cada tienda nueva obligaba a editar el
+`docker-compose.yml` y redesplegar.
+
+### 2026-12-14 · Cada tienda vincula sus WhatsApp desde el panel (Panel → WhatsApp)
+Dos tarjetas por tienda, una por agente (desde 2026-12-15 los dos van en el número de la tienda, en sesiones aparte):
+- **Agente de precios:** lee las listas y les pregunta a los proveedores.
+- **Agente de ventas:** atiende a los clientes.
+
+Cada tarjeta muestra el estado, el QR para escanear en el navegador, el número, la última actividad y **Desvincular**.
+Cómo funciona:
+- El panel escribe en `waLinks` lo que se quiere.
+- El supervisor arranca o detiene el proceso.
+- El proceso reporta su QR, su estado y un latido cada 30 s. Sin latido por 2 minutos, el panel muestra "Sin señal del
+  servidor".
+
+Detalles:
+- El QR vence a los ~3 minutos sin escanear y se apaga solo, para no dejar Chrome prendido.
+- Si lo desvinculan desde el celular, no se vuelve a arrancar solo.
+- Si un proceso se cae, se reintenta con espera creciente (10 s … 5 min).
+- Si un arranque falla, se cierra Chrome antes de salir. Si se queda vivo, sigue usando la carpeta de la sesión y los
+  siguientes intentos se cuelgan (pasó en la prueba).
+
+**Quién lo ve:** el dueño y el super admin, con el permiso `whatsapp`. El super admin entra al panel de cualquier
+tienda desde /admin. Los permisos van por sección en `permissions.js`: si más adelante hay más roles, se reparten
+ahí.
+Se sigue pudiendo arrancar a mano (`npm run whatsapp|proveedores -- --store <id>`) y el panel lo muestra igual.
+
+### 2026-12-14 · Los comprobantes de pago se guardan en Mongo
+Antes iban al disco (`storage/comprobantes`). Ahora el bot corre en la VPS y el panel en Vercel, y no comparten disco,
+así que se guardan en la colección `receiptFiles` (hasta 15 MB cada uno). Los viejos se siguen leyendo del disco.
+
+### 2026-12-14 · Despliegue con GitHub Actions
+- `ci.yml`: lint y tests en cada push y pull request.
+- `deploy-whatsapp.yml`: cuando cambia algo de los workers, construye la imagen, la sube a GHCR
+  (`ghcr.io/eliasdiz/tecno-crm-whatsapp`) y la arranca en la VPS por SSH con `docker compose`. Las credenciales van en
+  los Secrets del repo: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, opcionales `VPS_PORT`, `VPS_KNOWN_HOSTS` y
+  `WHATSAPP_ENV` (el `.env` del servidor). Sin `VPS_HOST`, el despliegue se salta.
+- La web la despliega Vercel.
+
+### 2026-12-15 · Los dos agentes van en el número de la tienda, en dos sesiones por QR
+WhatsApp deja vincular hasta 4 dispositivos a un mismo número. Cada agente es uno, con su propia sesión:
+- **Agente de ventas:** atiende a los clientes. Ignora a los proveedores registrados, los canales y los grupos, y
+  también los mensajes que el agente de precios les manda a los proveedores.
+- **Agente de precios:** lee los chats de los proveedores y los canales que siga ese número, y les pregunta cuando
+  un precio tiene dudas.
+- Los dos se comunican por la base de datos, no por WhatsApp.
+- El dueño recibe en su WhatsApp personal el aviso de una venta casi hecha, que con QR es gratis, y también la ve en
+  el CRM.
+
+Por qué no la API oficial: no lee canales, así que el QR hace falta igual. Lo único que se ganaría es quitarle el
+riesgo de baneo al agente de ventas. Queda para cuando una tienda crezca.
+
+Hay que tener en cuenta:
+- **Si banean el número, se caen los dos agentes.** Si se quiere separar el riesgo, el de precios puede ir en otro
+  número Business sin cambiar código.
+- **Todos los proveedores tienen que estar registrados con su número.** Uno sin registrar se atiende como cliente.
+- El número tiene que seguir los canales de los proveedores.
+- El celular tiene que conectarse a internet al menos cada ~14 días, o WhatsApp cierra las sesiones vinculadas.
+- Los proveedores tienen que mandar las listas al número de la tienda, no al personal del dueño.
+
+### 2026-12-16 · Pruebas: confirmar pagos sin verificar (solo en local)
+Para probar el flujo completo sin transferir el valor real, `TEST_AUTO_CONFIRM_PAYMENTS=<storeId>` hace que el
+agente de ventas dé por pagado cualquier comprobante de esa tienda, sea del valor que sea. Le manda al cliente la
+confirmación y le avisa al encargado que fue automático.
+- Solo aplica si la tienda está en **modo prueba**. Si no lo está, se ignora y se deja un aviso en la consola.
+- Se pone solo en la terminal (`$env:TEST_AUTO_CONFIRM_PAYMENTS='la-manzana'; npm run supervisor`). **Nunca** va en
+  `.env.local` ni en el `.env` del servidor.
+- Fuera de esto, un comprobante nunca confirma el pago solo: lo confirma el encargado en Panel → Pagos.
+
+### 2026-12-16 · Arreglos de la primera prueba real (La Manzana)
+- **Mensajes de clientes ignorados:** WhatsApp ahora identifica a muchos contactos con un id interno (`…@lid`) en vez
+  de su número, y el bot comparaba ese id con los números permitidos. Ahora se traduce siempre al número real
+  (`worker/phone.js`), en el bot y en el lector de listas. Cuando el bot ignora a alguien, lo dice en la consola.
+- **Lectura de listas lenta (2 min por mensaje):** `gemini-3-flash-preview` se queda colgado si se le fuerza un
+  esquema JSON (`responseJsonSchema`), y solo respondía el modelo de respaldo después del timeout de 120 s. El
+  esquema ahora va dentro de las instrucciones: ~7 s por mensaje, mismo resultado.
+- **Precios:** el estado (nuevo/usado) tiene su propia columna.
+- **Búsqueda:** "14 Pro Max" ahora es lo mismo que "iPhone 14 Pro Max". El agente buscó sin "iPhone", no encontró un
+  precio que sí estaba y le pasó la pregunta al encargado.
+- **Respuestas con basura:** se quita la narración del modelo ("*Por ahora, registraré tu interés…*") y los restos de
+  bloques de código ("text").
+- **Colores:** "cotizar" devuelve los colores de cada opción. El agente los dice él mismo y sigue con la venta; si hay
+  uno solo, dice que está en ese color. Solo si la lista no trae color, lo confirma al apartar. Antes cortaba la
+  conversación y le pasaba la pregunta al encargado.
+
+### 2026-12-16 · El encargado responde los avisos desde su WhatsApp y el bot se lo pasa al cliente
+Antes el aviso decía "Respóndele tú desde el chat", pero el encargado no siempre tiene el WhatsApp de la tienda en su
+celular (en la prueba, Andrés respondió "Está para $1.890.000" en su chat y no le llegó a nadie).
+- Los avisos que se pueden responder (sin precio, cliente que quiere vendernos, pasar a encargado, lead caliente,
+  consultas) terminan con "↩️ Responde a este mensaje y se lo paso al cliente".
+- **A qué cliente va:** si el encargado cita el aviso, a ese cliente. Si no lo cita y hay avisos de un solo cliente en
+  las últimas 3 h, a ese. Si hay de varios, se le pide que cite el aviso.
+- El agente recibe la respuesta como `[Nota interna]` y se la dice al cliente con sus palabras, siguiendo la venta.
+  Al encargado le llega la confirmación ("✅ Se lo paso a +57…").
+- **Precio:** si el aviso era "sin precio" y la respuesta trae un valor, se guarda como **precio al cliente**
+  (columna "Encargado" en Precios), vigente lo mismo que una lista. Se guarda con el costo que da ese precio con el
+  margen de la tienda, así que se compara con los de las listas. Si dice "no hay", queda agotado. Ese precio no se le
+  confirma a ningún proveedor.
+- Pagos y pedidos **no** se responden así: se confirman en Panel → Pagos.
+- **Fotos, videos y documentos** del encargado se le reenvían al cliente. Lo que llega seguido (un álbum más un texto)
+  se junta en una sola respuesta, con 6 s de espera. Antes cada foto respondía "Escríbeme la respuesta en texto".
+- El agente no afirma nada del estado de un equipo (originalidad, piezas, batería, revisión técnica) que no venga de
+  la lista o del encargado. En la prueba dijo "todos pasan por una revisión técnica rigurosa".
+- Código: `src/lib/crm/managerReplies.js`; el aviso guarda su `waKey` en `outbox` al enviarse.
 
 ## Preguntas abiertas
 

@@ -1,7 +1,10 @@
 // Roles y permisos (puro: lo usan el middleware, el panel y los tests).
 //
 //   superadmin  tú: todas las tiendas, crear tiendas y dueños (/admin)
-//   dueno       su tienda completa: costos, proveedores, su página, configuración, usuarios
+//   dueno       su tienda completa: costos, proveedores, su página, configuración, usuarios,
+//               vincular los WhatsApp
+//
+// Cada sección tiene su permiso: si mañana hay más roles, se reparten aquí.
 //   vendedor    atiende: conversaciones y pagos (ver), sin costos ni configuración
 
 export const ROLES = {
@@ -14,7 +17,7 @@ export const ROLES = {
 export const STORE_ROLES = ['dueno', 'vendedor']
 
 const PERMS = {
-  dueno: ['inicio', 'conversaciones', 'pagos', 'pagos.confirmar', 'precios', 'proveedores', 'pagina', 'config', 'usuarios'],
+  dueno: ['inicio', 'conversaciones', 'pagos', 'pagos.confirmar', 'precios', 'proveedores', 'pagina', 'whatsapp', 'config', 'usuarios'],
   vendedor: ['inicio', 'conversaciones', 'pagos'],
 }
 
@@ -32,6 +35,7 @@ export const PANEL_NAV = [
   ['/panel/precios', 'Precios', 'precios'],
   ['/panel/proveedores', 'Proveedores', 'proveedores'],
   ['/panel/pagina', 'Mi página', 'pagina'],
+  ['/panel/whatsapp', 'WhatsApp', 'whatsapp'],
   ['/panel/usuarios', 'Usuarios', 'usuarios'],
   ['/panel/config', 'Configuración', 'config'],
 ]

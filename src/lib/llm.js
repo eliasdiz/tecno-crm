@@ -120,11 +120,18 @@ export async function runAgent({ system, messages, tools = [], runTool, maxRound
 
 // A veces el modelo escribe como texto los argumentos de una herramienta
 // ({"puntaje": 55, ...}). Eso nunca debe llegarle al cliente.
+const NARRATION =
+  /^(por ahora,?\s*|ahora\s*|primero,?\s*)?(registrar[ée]|voy a (registrar|consultar|buscar|guardar|anotar|verificar en el sistema)|consultar[ée] (el sistema|la herramienta|las listas)|guardar[ée]|anotar[ée]|(he )?registrad[oa])/i
+
 export function stripToolEcho(text) {
   return String(text ?? '')
     .split(/\n{2,}/)
     .filter((block) => {
       const t = block.trim().replace(/^```(?:json)?|```$/g, '').trim()
+      // Restos de un bloque de código: "text", "json", "tool_code" solos.
+      if (/^(text|json|tool_code|python|code)$/i.test(t)) return false
+      // El modelo narra lo que hace con las herramientas ("*Por ahora, registraré tu interés.*").
+      if (NARRATION.test(t.replace(/^[*_]+/, ''))) return false
       if (!/^[{[]/.test(t)) return true
       try {
         JSON.parse(t)
@@ -282,13 +289,15 @@ export async function extractJson({ instruction, text = '', image, schema, long 
 
   const parts = [{ text: text || '(sin texto)' }]
   if (image) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } })
+  // El esquema va en las instrucciones y no como responseJsonSchema: con esquema
+  // forzado, gemini-3-flash-preview se queda colgado hasta el timeout (probado
+  // 2026-12-16: 120 s por mensaje; sin esquema, ~3 s).
   const response = await gemini().models.generateContent({
     model: GEMINI_MODEL,
     contents: [{ role: 'user', parts }],
     config: {
-      systemInstruction: instruction,
+      systemInstruction: `${instruction}\n\nResponde SOLO con un objeto JSON que cumpla este JSON Schema (mismos nombres de campo):\n${JSON.stringify(schema)}`,
       responseMimeType: 'application/json',
-      responseJsonSchema: schema,
       maxOutputTokens: long ? 32768 : 8192,
     },
   }, long ? { timeoutMs: Math.max(GEMINI_TIMEOUT_MS, 120000) } : undefined)

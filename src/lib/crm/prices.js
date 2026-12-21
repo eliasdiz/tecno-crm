@@ -155,7 +155,8 @@ export async function updatePriceManually(storeId, id, { cost, available }) {
   const newCost = cost === '' || cost == null ? price.cost : Math.round(Number(cost))
   await db.collection('prices').updateOne(
     { _id: price._id },
-    { $set: { cost: newCost, available: available ?? price.available, source: 'manual', updatedAt: new Date() } },
+    // Un costo corregido a mano reemplaza el precio al cliente que hubiera dado el encargado.
+    { $set: { cost: newCost, available: available ?? price.available, source: 'manual', updatedAt: new Date() }, $unset: { customerPrice: '' } },
   )
   if (newCost !== price.cost) {
     await db.collection('priceHistory').insertOne({

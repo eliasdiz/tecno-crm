@@ -80,7 +80,12 @@ export function sameModel(wantedModel, offeredModel) {
   const sizeA = a.find((t) => /^\d+mm$/.test(t))
   const sizeB = b.find((t) => /^\d+mm$/.test(t))
   if (sizeA && sizeB && sizeA !== sizeB) return false
-  return extra.every((t) => MODEL_NOISE.has(t) || /^\d+mm$/.test(t))
+  // "14 Pro Max" = "iPhone 14 Pro Max": el cliente (o el agente) omite "iPhone"
+  // cuando el modelo empieza por el número. Solo si al otro lado no hay otro
+  // nombre (iPad 10 ≠ 10).
+  const bareNumber = (tokens) => /^\d+$/.test(tokens[0])
+  const iphoneOptional = (t) => t === 'iphone' && (bareNumber(a) || bareNumber(b))
+  return extra.every((t) => MODEL_NOISE.has(t) || /^\d+mm$/.test(t) || iphoneOptional(t))
 }
 
 export function productMatches(wanted, offered) {

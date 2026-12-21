@@ -10,15 +10,17 @@
 //   npm run proveedores -- --store la-manzana --once     lee una vez y se cierra (cron del sistema)
 //
 // Una sesión por tienda (.wwebjs_auth/session-listas-<storeId>), distinta a
-// la del bot: normalmente es el WhatsApp del dueño.
+// la del bot. Por ahora es el mismo número de la tienda, vinculado como otro
+// dispositivo: el bot ignora a los proveedores y los canales.
 
 import pkg from 'whatsapp-web.js'
 import qrcode from 'qrcode-terminal'
+import { phoneFromWid } from './phone.js'
 import { getDb } from '../src/lib/db.js'
-import { normalizePhone } from '../src/lib/util.js'
 import { listSuppliers, saveFollowedChannels } from '../src/lib/crm/prices.js'
 import { mediaForList } from './media.js'
 import { handleLogout, lockSession } from './session.js'
+import { qrOptions, trackLink } from './link.js'
 import { startSupplierQueries } from './consultas.js'
 import {
   FIRST_SYNC_HOURS,
@@ -45,6 +47,7 @@ lockSession(SESSION)
 
 const client = new Client({
   authStrategy: new LocalAuth({ clientId: SESSION }),
+  ...qrOptions(),
   puppeteer: {
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -56,13 +59,7 @@ const client = new Client({
 // con id "@lid" (sin número): ahí se pregunta al contacto.
 async function chatPhone(chat) {
   if (chat.isGroup) return null
-  if (chat.id.server === 'c.us') return normalizePhone(chat.id.user)
-  try {
-    const contact = await chat.getContact()
-    return normalizePhone(contact.number)
-  } catch {
-    return null
-  }
+  return phoneFromWid(client, chat.id)
 }
 
 function toPlain(msg) {
@@ -213,6 +210,7 @@ client.on('disconnected', (reason) => {
   ready = false
   log('❌ WhatsApp desconectado:', reason)
 })
+trackLink(client, { storeId: STORE_ID, kind: 'precios', session: SESSION, log })
 handleLogout(client, SESSION, log)
 
 // WhatsApp Web a veces recarga la página y vuelve a emitir "ready": la
@@ -248,7 +246,10 @@ async function main() {
   await client.initialize()
 }
 
-main().catch((error) => {
+main().catch(async (error) => {
   console.error(error)
+  // Cerrar Chrome antes de salir: si queda vivo, sigue usando la carpeta de la
+  // sesión y el siguiente arranque se queda colgado esperando a WhatsApp Web.
+  await client.destroy().catch(() => {})
   process.exit(1)
 })

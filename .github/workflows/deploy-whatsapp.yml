@@ -1,0 +1,133 @@
+# Servidor de WhatsApp en la VPS: construye la imagen, la sube a GitHub
+# Container Registry y la arranca en la VPS con docker compose.
+#
+# Secrets del repo (Settings → Secrets and variables → Actions):
+#   VPS_HOST          IP o dominio de la VPS
+#   VPS_USER          usuario SSH (con permiso para usar docker)
+#   VPS_SSH_KEY       llave privada SSH (la pública va en ~/.ssh/authorized_keys de la VPS)
+#   VPS_PORT          opcional, 22 por defecto
+#   VPS_KNOWN_HOSTS   opcional, salida de `ssh-keyscan <host>` (si falta, se toma al vuelo)
+#   WHATSAPP_ENV      opcional, contenido del .env del servidor (Mongo, IA). Si
+#                     falta, se usa el .env que ya esté en la VPS.
+# Sin VPS_HOST el despliegue se salta: la imagen igual se construye.
+name: Deploy WhatsApp (VPS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - worker/**
+      - src/lib/**
+      - src/config/**
+      - package.json
+      - package-lock.json
+      - Dockerfile
+      - docker-compose.yml
+      - .github/workflows/deploy-whatsapp.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-whatsapp
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/eliasdiz/tecno-crm-whatsapp
+  APP_DIR: tecno-crm
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ¿Hay VPS configurada?
+        id: check
+        run: |
+          if [ -z "$VPS_HOST" ]; then
+            echo "Sin VPS_HOST: se salta el despliegue (la imagen ya quedó en GHCR)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Llave SSH
+        if: steps.check.outputs.skip != 'true'
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_vps
+          chmod 600 ~/.ssh/id_vps
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$VPS_PORT" "$VPS_HOST" > ~/.ssh/known_hosts
+          fi
+
+      - name: Copiar docker-compose.yml y .env
+        if: steps.check.outputs.skip != 'true'
+        env:
+          WHATSAPP_ENV: ${{ secrets.WHATSAPP_ENV }}
+        run: |
+          SSH="ssh -i ~/.ssh/id_vps -p $VPS_PORT $VPS_USER@$VPS_HOST"
+          $SSH "mkdir -p ~/$APP_DIR"
+          scp -i ~/.ssh/id_vps -P "$VPS_PORT" docker-compose.yml "$VPS_USER@$VPS_HOST:~/$APP_DIR/docker-compose.yml"
+          if [ -n "$WHATSAPP_ENV" ]; then
+            printf '%s\n' "$WHATSAPP_ENV" | $SSH "umask 077 && cat > ~/$APP_DIR/.env"
+          fi
+          $SSH "test -f ~/$APP_DIR/.env" || { echo "::error::Falta ~/$APP_DIR/.env en la VPS (o el secret WHATSAPP_ENV)"; exit 1; }
+
+      - name: Arrancar la nueva versión
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ssh -i ~/.ssh/id_vps -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" \
+            "cd ~/$APP_DIR \
+            && echo '$GHCR_TOKEN' | docker login ghcr.io -u '${{ github.actor }}' --password-stdin \
+            && TAG=${{ github.sha }} docker compose pull \
+            && TAG=${{ github.sha }} docker compose up -d --remove-orphans \
+            && docker logout ghcr.io \
+            && docker image prune -f"

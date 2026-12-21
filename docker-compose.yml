@@ -1,0 +1,27 @@
+# VPS: servidor de WhatsApp de todas las tiendas. Lo despliega GitHub Actions
+# (.github/workflows/deploy-whatsapp.yml); a mano:
+#   docker compose pull && docker compose up -d
+#   docker compose logs -f whatsapp
+# Las variables (Mongo, IA) van en .env junto a este archivo, nunca en git.
+services:
+  whatsapp:
+    image: ghcr.io/eliasdiz/tecno-crm-whatsapp:${TAG:-latest}
+    build: .
+    init: true
+    restart: unless-stopped
+    # Nombre fijo: Chrome guarda el nombre del equipo en el perfil de la sesión.
+    hostname: tecno-whatsapp
+    env_file: .env
+    volumes:
+      - wa_auth:/app/.wwebjs_auth
+    # Chrome usa /dev/shm; el de Docker (64 MB) se queda corto.
+    shm_size: 1gb
+    stop_grace_period: 40s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+
+volumes:
+  wa_auth:

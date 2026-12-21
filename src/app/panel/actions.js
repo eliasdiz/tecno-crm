@@ -14,6 +14,8 @@ import { deleteLogo, deleteUnusedImages, saveImage, saveLogo } from '@/lib/store
 import { cleanStoreContent, referencedImages } from '@/lib/storeContent.js'
 import { countActiveOwners, createUser, updateStoreUser } from '@/lib/users.js'
 import { STORE_ROLES } from '@/lib/permissions.js'
+import { describeLink, getLinks, requestLink, requestUnlink } from '@/lib/crm/whatsappLinks.js'
+import { qrPath } from '@/lib/qr.js'
 
 // Acciones del panel. Una server action se puede invocar directamente, así
 // que CADA una revisa la sesión y el permiso, y toma la tienda de la sesión
@@ -183,4 +185,39 @@ export async function updateStoreUserAction(id, changes) {
     password: changes.password,
   })
   revalidatePath('/panel/usuarios')
+}
+
+// ── WhatsApp (vincular los dos números de la tienda) ─────────────────
+
+function publicLink(link) {
+  const { state, text } = describeLink(link)
+  return {
+    kind: link.kind,
+    state,
+    text,
+    phone: link.phone ?? null,
+    name: link.name ?? null,
+    connectedAt: link.connectedAt ?? null,
+    activityAt: link.activityAt ?? null,
+    seenAt: link.seenAt ?? null,
+    qr: state === 'qr' ? qrPath(link.qr) : null,
+  }
+}
+
+export async function getWhatsappLinksAction() {
+  const { storeId } = await panel('whatsapp')
+  const links = await getLinks(storeId)
+  return Object.fromEntries(Object.entries(links).map(([kind, link]) => [kind, publicLink(link)]))
+}
+
+export async function linkWhatsappAction(kind) {
+  const { storeId } = await panel('whatsapp')
+  await requestLink(storeId, kind)
+  return getWhatsappLinksAction()
+}
+
+export async function unlinkWhatsappAction(kind) {
+  const { storeId } = await panel('whatsapp')
+  await requestUnlink(storeId, kind)
+  return getWhatsappLinksAction()
 }

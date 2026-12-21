@@ -44,7 +44,7 @@ export default async function PricesPage({ searchParams }) {
             <div className="flex items-start justify-between gap-2">
               <p className="min-w-0 font-medium">
                 {[row.modelo, row.capacidad].filter(Boolean).join(' ')}
-                {row.estado && <span className="ml-1 text-xs font-normal text-slate-500">{row.estado}</span>}
+                <EstadoBadge estado={row.estado} className="ml-1 align-middle" />
               </p>
               <p className="shrink-0 text-right">
                 <span className="block text-xs text-slate-500">Precio cliente</span>
@@ -78,6 +78,7 @@ export default async function PricesPage({ searchParams }) {
           <thead>
             <tr>
               <th className="sticky left-0 bg-white">Producto</th>
+              <th>Estado</th>
               {suppliers.map((s) => (
                 <th key={s.id} className="whitespace-nowrap text-right">
                   {s.name}
@@ -89,9 +90,9 @@ export default async function PricesPage({ searchParams }) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.key}>
-                <td className="sticky left-0 whitespace-nowrap bg-white">
-                  {[row.modelo, row.capacidad].filter(Boolean).join(' ')}
-                  {row.estado && <span className="ml-1 text-xs text-slate-500">{row.estado}</span>}
+                <td className="sticky left-0 whitespace-nowrap bg-white">{[row.modelo, row.capacidad].filter(Boolean).join(' ')}</td>
+                <td>
+                  <EstadoBadge estado={row.estado} />
                 </td>
                 {suppliers.map((s) => {
                   const cell = row.cells[s.id]
@@ -121,7 +122,7 @@ export default async function PricesPage({ searchParams }) {
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={suppliers.length + 2} className="py-6 text-center text-slate-500">
+                <td colSpan={suppliers.length + 3} className="py-6 text-center text-slate-500">
                   Sin precios todavía.
                 </td>
               </tr>
@@ -185,4 +186,10 @@ export default async function PricesPage({ searchParams }) {
       </section>
     </div>
   )
+}
+
+function EstadoBadge({ estado, className = '' }) {
+  if (!estado) return <span className={`text-xs text-slate-400 ${className}`}>—</span>
+  const color = estado === 'nuevo' ? 'bg-emerald-50 text-emerald-700' : estado === 'usado' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium capitalize ${color} ${className}`}>{estado}</span>
 }

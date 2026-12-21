@@ -12,13 +12,23 @@ import { findOffers } from './prices.js'
 import { updateLead } from './leads.js'
 import { needsConfirmation, requestConfirmation, withinQueryHours, confirmationIsFresh } from './supplierQueries.js'
 import { describeProduct, productKey, salePrice, formatCOP, normalizeCondition } from '../util.js'
+import { offerSalePrice } from './managerReplies.js'
+
+// "Morado, Negro y Blanco" → ['Morado', 'Negro', 'Blanco']. Vacío si la lista no lo dice.
+export function listColors(value) {
+  return String(value || '')
+    .split(/\s*(?:,|\/|;|\by\b|\be\b)\s*/i)
+    .map((c) => c.trim())
+    .filter((c) => c && !/^(todos?( los colores)?|varios|surtidos?)$/i.test(c))
+}
 
 function offerSummary(offer, settings) {
   const confirmed = confirmationIsFresh(offer) ? offer.confirmation : null
   return {
-    producto: describeProduct({ ...offer, estado: confirmed?.estado || offer.estado }),
-    precioCliente: salePrice(offer.cost, settings),
-    precioClienteTexto: formatCOP(salePrice(offer.cost, settings)),
+    producto: describeProduct({ ...offer, color: '', estado: confirmed?.estado || offer.estado }),
+    colores: listColors(offer.color),
+    precioCliente: offerSalePrice(offer, settings),
+    precioClienteTexto: formatCOP(offerSalePrice(offer, settings)),
     tiempoEntrega: offer.deliveryTime || 'por confirmar',
     detalle: [
       confirmed ? 'confirmado con bodega hace poco' : '',
@@ -44,7 +54,8 @@ export async function lookupPrice(storeId, phone, product) {
     await notifyManager(storeId, {
       type: 'compra_a_cliente',
       phone,
-      text: `📲 Un cliente quiere vendernos: ${describeProduct(product)}\nCliente: +${phone}\nRevisa la conversación en el panel.`,
+      text: `📲 Un cliente quiere vendernos: ${describeProduct(product)}\nCliente: +${phone}\nRevisa la conversación en el panel o dime qué le ofrecemos.`,
+      product,
     })
     return {
       estado: 'encargado',
@@ -132,7 +143,8 @@ export async function lookupPrice(storeId, phone, product) {
     await notifyManager(storeId, {
       type: 'sin_precio',
       phone,
-      text: `❓ +${phone} pregunta por ${describeProduct(product)} y no está en las listas recientes.${last}\nRespóndele tú desde el chat.`,
+      text: `❓ +${phone} pregunta por ${describeProduct(product)} y no está en las listas recientes.${last}\nDime el precio (y el color si quieres).`,
+      product,
     })
   }
   await updateLead(storeId, phone, { stage: 'cotizando', interest: product, needsHuman: true })
