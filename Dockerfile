@@ -1,27 +1,27 @@
-# Servidor de WhatsApp (worker/supervisor.js): los procesos de WhatsApp de
-# todas las tiendas. La web va en Vercel; esto va en la VPS (docker-compose.yml).
-FROM node:24-bookworm-slim
-
-# Chromium del sistema para whatsapp-web.js (puppeteer no descarga el suyo).
-# Fuentes para que las páginas de WhatsApp Web rendericen bien.
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
-
-ENV NODE_ENV=production \
-    PUPPETEER_SKIP_DOWNLOAD=1 \
-    CHROME_PATH=/usr/bin/chromium \
-    TZ=America/Bogota
-
+FROM node:22-bookworm-slim AS base
+ENV PUPPETEER_SKIP_DOWNLOAD=true \
+    NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
+
+FROM base AS build
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+RUN npm ci
+COPY . .
+RUN npm run build \
+    && npm prune --omit=dev \
+    && rm -rf .next/cache
 
-COPY src ./src
-COPY worker ./worker
-
-# Las sesiones de WhatsApp viven en un volumen: sobreviven a cada despliegue.
-RUN mkdir -p .wwebjs_auth .wwebjs_cache && chown -R node:node /app/.wwebjs_auth /app/.wwebjs_cache
+FROM base AS runner
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ENV NODE_ENV=production \
+    CHROME_PATH=/usr/bin/chromium \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+COPY --from=build --chown=node:node /app ./
+RUN mkdir -p .wwebjs_auth .wwebjs_cache storage \
+    && chown node:node /app .wwebjs_auth .wwebjs_cache storage
 USER node
-
-CMD ["node", "worker/supervisor.js"]
+EXPOSE 3000
+CMD ["node", "node_modules/next/dist/bin/next", "start"]

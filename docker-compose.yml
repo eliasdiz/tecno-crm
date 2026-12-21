@@ -1,27 +1,57 @@
-# VPS: servidor de WhatsApp de todas las tiendas. Lo despliega GitHub Actions
-# (.github/workflows/deploy-whatsapp.yml); a mano:
-#   docker compose pull && docker compose up -d
-#   docker compose logs -f whatsapp
-# Las variables (Mongo, IA) van en .env junto a este archivo, nunca en git.
+name: tecno-crm
+
+x-app: &app
+  image: tecno-crm:latest
+  env_file:
+    - .env.local
+  init: true
+  restart: unless-stopped
+
+x-worker: &worker
+  <<: *app
+  shm_size: 1gb
+  depends_on:
+    - web
+
 services:
-  whatsapp:
-    image: ghcr.io/eliasdiz/tecno-crm-whatsapp:${TAG:-latest}
+  web:
+    <<: *app
     build: .
-    init: true
-    restart: unless-stopped
-    # Nombre fijo: Chrome guarda el nombre del equipo en el perfil de la sesión.
-    hostname: tecno-whatsapp
-    env_file: .env
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      CHROME_PATH: /usr/bin/chromium
     volumes:
-      - wa_auth:/app/.wwebjs_auth
-    # Chrome usa /dev/shm; el de Docker (64 MB) se queda corto.
-    shm_size: 1gb
-    stop_grace_period: 40s
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: '5'
+      - storage:/app/storage
+
+  whatsapp:
+    <<: *worker
+    environment:
+      CHROME_PATH: /usr/bin/chromium
+      STORE_ID: ${STORE_ID:-la-manzana}
+    command:
+      - sh
+      - -c
+      - rm -f .wwebjs_auth/bot-$$STORE_ID.lock .wwebjs_auth/session-bot-$$STORE_ID/Singleton*; exec node worker/whatsapp.js
+    volumes:
+      - storage:/app/storage
+      - wwebjs_auth:/app/.wwebjs_auth
+      - wwebjs_cache:/app/.wwebjs_cache
+
+  proveedores:
+    <<: *worker
+    environment:
+      CHROME_PATH: /usr/bin/chromium
+      STORE_ID: ${STORE_ID:-la-manzana}
+    command:
+      - sh
+      - -c
+      - rm -f .wwebjs_auth/listas-$$STORE_ID.lock .wwebjs_auth/session-listas-$$STORE_ID/Singleton*; exec node worker/proveedores.js
+    volumes:
+      - wwebjs_auth:/app/.wwebjs_auth
+      - wwebjs_cache:/app/.wwebjs_cache
 
 volumes:
-  wa_auth:
+  storage:
+  wwebjs_auth:
+  wwebjs_cache:

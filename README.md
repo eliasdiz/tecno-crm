@@ -13,8 +13,8 @@ encargado cierra y verifica. El super admin crea las tiendas y les da acceso.
 - `whatsapp-web.js`: WhatsApp vinculado con QR desde **Panel → WhatsApp**, con dos procesos por tienda:
   - `worker/whatsapp.js`: el bot (clientes).
   - `worker/proveedores.js`: lector de listas (y consultas a proveedores cuando un precio tiene dudas).
-  - `worker/supervisor.js`: arranca y detiene los de todas las tiendas según el panel. Es lo que corre en la VPS.
-- Despliegue: la web en Vercel; los WhatsApp en una VPS con Docker (ver "Producción").
+  - `worker/supervisor.js`: arranca y detiene los de todas las tiendas según el panel (en local, `npm run supervisor`).
+- Despliegue: la web y los WhatsApp en una VPS con Docker (ver "Despliegue (VPS)").
 - IA: Gemini o Claude (`AI_PROVIDER`), con herramientas.
 
 ## Arrancar en local
@@ -30,21 +30,6 @@ npm run supervisor                 # otra terminal: arranca los WhatsApp que vin
 npm run whatsapp -- --store la-manzana      # QR del número del bot
 npm run proveedores -- --store la-manzana   # QR del WhatsApp donde llegan las listas
 ```
-
-## Producción
-
-- **Web → Vercel.** Se despliega con cada push a `main` si el repo está conectado al proyecto (o con `vercel --prod`).
-  Variables: las de `.env.local.example` que usa la web, sin las de la semilla.
-- **WhatsApp → VPS con Docker** (`Dockerfile`, `docker-compose.yml`). Lo despliega `.github/workflows/deploy-whatsapp.yml`.
-  Antes de la primera vez:
-  1. En la VPS: instalar Docker y darle al usuario SSH permiso para usarlo.
-  2. En GitHub → Settings → Secrets → Actions: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` y `WHATSAPP_ENV` (el `.env`
-     del servidor: `MONGODB_URI`, `MONGODB_DB`, `AI_PROVIDER`, `GOOGLE_API_KEY`, `GEMINI_MODEL`…).
-  3. En MongoDB Atlas → Network Access: agregar la IP de la VPS.
-  4. Correr el workflow (Actions → Deploy WhatsApp → Run workflow).
-  5. En el panel de cada tienda → WhatsApp → Vincular, y escanear los QR.
-
-  Revisar en la VPS: `cd ~/tecno-crm && docker compose logs -f whatsapp`.
 
 - **Landing** (`/<tienda>`, por ejemplo `/la-manzana`). La dirección completa es `PUBLIC_BASE_URL/<tienda>`. Si
   la tienda tiene un dominio propio registrado en /admin (opcional), su landing también sale en la raíz de ese
@@ -127,6 +112,14 @@ del pedido. Verificaciones:
 1. **Botón Bancolombia (API)**: pendiente del sandbox, ver `docs/BANCOLOMBIA_API.md`.
 2. **Correo de abono de Bancolombia**: pendiente (lectura de Gmail).
 3. **Encargado**: lo ve en la app del banco y confirma en /pagos. Solo esta pasa el pedido a "pagado".
+
+## Despliegue (VPS)
+
+La app corre en un VPS con Docker Compose, detrás del proxy Traefik de Coolify.
+
+- `Dockerfile` + `docker-compose.prod.yml`: la web y los dos workers de WhatsApp (con Chromium incluido). Los secretos quedan en `/opt/tecno-crm/.env.local` (fuera de git).
+- **Cada push a `main` se despliega solo**: un timer de systemd en el VPS (`tecno-deploy.timer`, cada 2 min) hace `git reset --hard origin/main` y `docker compose -f docker-compose.prod.yml up -d --build`. Si el build falla, la app sigue en la versión anterior y reintenta.
+- `.github/workflows/deploy.yml`: despliegue inmediato por SSH en cada push; se activa cuando existan los secrets `VPS_HOST` y `VPS_SSH_KEY` del repo.
 
 ## Decisiones y pendientes
 

@@ -476,6 +476,18 @@ celular (en la prueba, Andrés respondió "Está para $1.890.000" en su chat y n
   la lista o del encargado. En la prueba dijo "todos pasan por una revisión técnica rigurosa".
 - Código: `src/lib/crm/managerReplies.js`; el aviso guarda su `waKey` en `outbox` al enviarse.
 
+### 2026-12-20 · Todo corre en la VPS de Sebas (web y WhatsApp)
+Reemplaza el despliegue del 2026-12-14. Al unir los cambios se tomó la versión de Sebas de `Dockerfile`,
+`docker-compose.yml` y `.dockerignore`.
+- `docker-compose.prod.yml` levanta la web, el bot y el lector de listas, detrás de Traefik (Coolify).
+- Cada push a `main` se despliega solo: un timer en la VPS revisa cada 2 min. `deploy.yml` lo hace al instante si
+  existen los secrets `VPS_HOST` y `VPS_SSH_KEY`.
+- Se eliminó `deploy-whatsapp.yml`: habría levantado un segundo bot en la misma VPS. `ci.yml` (lint y tests) sigue.
+- La VPS y el entorno local usan la **misma base** (Atlas, `tecno-crm`). Los workers se corren en un solo lado a la vez:
+  en los dos, el cliente puede recibir respuestas dobles.
+- **Pendiente:** ese compose arranca los workers fijos de una sola tienda (`STORE_ID`, por defecto `la-manzana`), sin
+  `worker/supervisor.js`. Las demás tiendas no se pueden vincular desde el panel, y "Desvincular" no termina bien.
+
 ## Preguntas abiertas
 
 - ¿Algún proveedor manda la lista por un grupo? Hoy no se leen (los canales y los Excel sí, desde 2026-12-08).

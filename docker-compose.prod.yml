@@ -1,0 +1,88 @@
+name: tecno-crm
+
+x-app: &app
+  image: tecno-crm:latest
+  env_file:
+    - .env.local
+  init: true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-worker: &worker
+  <<: *app
+  shm_size: 1gb
+  mem_limit: 1536m
+  stop_grace_period: 20s
+
+services:
+  tecno-web:
+    <<: *app
+    build:
+      context: .
+    mem_limit: 768m
+    environment:
+      CHROME_PATH: /usr/bin/chromium
+    volumes:
+      - storage:/app/storage
+    networks:
+      - coolify
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.middlewares.tecno-crm-https.redirectscheme.scheme=https
+      - traefik.http.routers.tecno-crm-http.entryPoints=http
+      - traefik.http.routers.tecno-crm-http.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.tecno-crm-http.middlewares=tecno-crm-https
+      - traefik.http.routers.tecno-crm-http.service=tecno-crm
+      - traefik.http.routers.tecno-crm.entryPoints=https
+      - traefik.http.routers.tecno-crm.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.tecno-crm.tls=true
+      - traefik.http.routers.tecno-crm.tls.certresolver=letsencrypt
+      - traefik.http.routers.tecno-crm.service=tecno-crm
+      - traefik.http.services.tecno-crm.loadbalancer.server.port=3000
+
+  tecno-whatsapp:
+    <<: *worker
+    environment:
+      CHROME_PATH: /usr/bin/chromium
+      STORE_ID: ${STORE_ID:-la-manzana}
+    command:
+      - sh
+      - -c
+      - rm -f .wwebjs_auth/bot-$$STORE_ID.lock .wwebjs_auth/session-bot-$$STORE_ID/Singleton*; exec node worker/whatsapp.js
+    volumes:
+      - storage:/app/storage
+      - wwebjs_auth:/app/.wwebjs_auth
+      - wwebjs_cache:/app/.wwebjs_cache
+
+  tecno-proveedores:
+    <<: *worker
+    environment:
+      CHROME_PATH: /usr/bin/chromium
+      STORE_ID: ${STORE_ID:-la-manzana}
+    command:
+      - sh
+      - -c
+      - rm -f .wwebjs_auth/listas-$$STORE_ID.lock .wwebjs_auth/session-listas-$$STORE_ID/Singleton*; exec node worker/proveedores.js
+    volumes:
+      - wwebjs_auth:/app/.wwebjs_auth
+      - wwebjs_cache:/app/.wwebjs_cache
+
+networks:
+  coolify:
+    external: true
+
+volumes:
+  storage:
+  wwebjs_auth:
+  wwebjs_cache:
