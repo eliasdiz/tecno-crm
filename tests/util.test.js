@@ -12,7 +12,7 @@ import {
 } from '../src/lib/util.js'
 import { normalizeHistory, stripToolEcho } from '../src/lib/llm.js'
 import { receiptWarnings } from '../src/lib/crm/orders.js'
-import { listColors } from '../src/lib/crm/quotes.js'
+import { expandVariants, hasColor, listColors, mergeListItems } from '../src/lib/util.js'
 
 const HOURS = { 0: null, 1: ['09:00', '19:00'], 2: ['09:00', '19:00'], 3: ['09:00', '19:00'], 4: ['09:00', '19:00'], 5: ['09:00', '19:00'], 6: ['09:00', '17:00'] }
 
@@ -226,6 +226,7 @@ test('listColors separa los colores de la lista del proveedor', () => {
   assert.deepEqual(listColors('Violeta'), ['Violeta'])
   assert.deepEqual(listColors('Morado, Negro y Blanco'), ['Morado', 'Negro', 'Blanco'])
   assert.deepEqual(listColors('Azul/Negro'), ['Azul', 'Negro'])
+  assert.deepEqual(listColors('Azul | Borgoña'), ['Azul', 'Borgoña'])
   assert.deepEqual(listColors('todos los colores'), [])
   assert.deepEqual(listColors(''), [])
 })
@@ -236,4 +237,43 @@ test('costForSalePrice: el precio del encargado sale tal cual al cliente', async
   for (const price of [1890000, 2128000, 450000, 120000, 6990000]) {
     assert.equal(salePrice(costForSalePrice(price, settings), settings), price)
   }
+})
+
+test('mergeListItems conserva todos los precios de un mismo producto y pone primero el más barato', () => {
+  const base = { modelo: 'iPhone 17 Pro Max', capacidad: '256GB', estado: 'nuevo', disponible: true }
+  const merged = mergeListItems([
+    { ...base, color: 'Azul | Naranja', precio: 4550000 },
+    { ...base, color: 'Silver', precio: 4600000 },
+    { ...base, color: 'Verde', precio: null, disponible: false },
+    { ...base, capacidad: '512GB', color: 'Azul', precio: 5900000 },
+  ])
+  assert.equal(merged.length, 2)
+  assert.equal(merged[0].precio, 4550000)
+  assert.equal(merged[0].color, 'Azul, Naranja')
+  assert.deepEqual(merged[0].variantes.map((v) => [v.color, v.precio]), [['Azul, Naranja', 4550000], ['Silver', 4600000]])
+  assert.deepEqual(merged[1].variantes, [])
+  // El orden de la lista no importa: gana el más barato.
+  assert.equal(mergeListItems([{ ...base, precio: 5 }, { ...base, precio: 3 }, { ...base, precio: 9 }])[0].precio, 3)
+  // Mismo precio en renglones aparte: una opción con los dos colores.
+  const same = mergeListItems([{ ...base, color: 'Azul', precio: 7 }, { ...base, color: 'Negro', precio: 7 }])
+  assert.equal(same[0].color, 'Azul, Negro')
+  assert.deepEqual(same[0].variantes, [])
+  // Todo agotado: queda agotado.
+  assert.equal(mergeListItems([{ ...base, precio: null, disponible: false }])[0].disponible, false)
+})
+
+test('expandVariants y hasColor: una opción por precio, y busca el color pedido', () => {
+  const row = {
+    _id: 1, cost: 10, color: 'Azul', confirmation: { cost: 10, at: new Date() },
+    variants: [{ cost: 10, color: 'Azul' }, { cost: 12, color: 'Silver' }],
+  }
+  const [a, b] = expandVariants(row)
+  assert.deepEqual([a.cost, b.cost, b.color], [10, 12, 'Silver'])
+  assert.ok(a.confirmation)
+  assert.equal(b.confirmation, undefined)
+  assert.deepEqual(expandVariants({ cost: 5 }), [{ cost: 5 }])
+  assert.ok(hasColor('Azul, Silver', 'plateado'))
+  assert.ok(hasColor('Violeta', 'morado'))
+  assert.ok(!hasColor('Azul', 'Silver'))
+  assert.ok(!hasColor('Azul', ''))
 })

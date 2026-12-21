@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { describeLink, HEARTBEAT_STALE_MS } from '../src/lib/crm/whatsappLinks.js'
+import { describeLink, HEARTBEAT_STALE_MS, neverLinked } from '../src/lib/crm/whatsappLinks.js'
 import { can, permForPath } from '../src/lib/permissions.js'
 import { qrPath } from '../src/lib/qr.js'
 
@@ -21,6 +21,13 @@ test('estado de la vinculación para el panel', () => {
     'sin_senal',
   )
   assert.equal(describeLink({ wanted: false, unlink: true, status: 'conectado', seenAt: ago(1000) }, NOW).state, 'desvinculando')
+  // QR listo que nadie pidió (o recién cancelado): sin vincular, no "Escanea el QR".
+  assert.equal(describeLink({ wanted: false, status: 'qr', qr: 'x', seenAt: ago(1000) }, NOW).state, 'apagado')
+  // Cancelar un QR sin escanear no es desvincular.
+  assert.ok(neverLinked({ status: 'qr', phone: null }))
+  assert.ok(neverLinked(null))
+  assert.ok(!neverLinked({ status: 'conectado', phone: '573000000000' }))
+  assert.ok(!neverLinked({ status: 'iniciando', phone: null }))
   // Arrancado a mano (sin panel) y conectado: se muestra conectado.
   assert.equal(describeLink({ status: 'conectado', seenAt: ago(1000) }, NOW).state, 'conectado')
 })

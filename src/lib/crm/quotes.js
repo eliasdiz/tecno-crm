@@ -11,16 +11,8 @@ import { notifyManager } from './messaging.js'
 import { findOffers } from './prices.js'
 import { updateLead } from './leads.js'
 import { needsConfirmation, requestConfirmation, withinQueryHours, confirmationIsFresh } from './supplierQueries.js'
-import { describeProduct, productKey, salePrice, formatCOP, normalizeCondition } from '../util.js'
+import { describeProduct, hasColor, listColors, productKey, salePrice, formatCOP, normalizeCondition } from '../util.js'
 import { offerSalePrice } from './managerReplies.js'
-
-// "Morado, Negro y Blanco" → ['Morado', 'Negro', 'Blanco']. Vacío si la lista no lo dice.
-export function listColors(value) {
-  return String(value || '')
-    .split(/\s*(?:,|\/|;|\by\b|\be\b)\s*/i)
-    .map((c) => c.trim())
-    .filter((c) => c && !/^(todos?( los colores)?|varios|surtidos?)$/i.test(c))
-}
 
 function offerSummary(offer, settings) {
   const confirmed = confirmationIsFresh(offer) ? offer.confirmation : null
@@ -39,6 +31,9 @@ function offerSummary(offer, settings) {
       .join(' · '),
   }
 }
+
+// Opciones además de la mejor: otros proveedores u otros colores con otro precio.
+const MAX_ALTERNATIVES = 4
 
 const MISS_ALERT_COOLDOWN_MS = 2 * 3600000
 
@@ -63,16 +58,20 @@ export async function lookupPrice(storeId, phone, product) {
     }
   }
 
-  const offers = await findOffers(storeId, product, { maxAgeHours: settings.precioVigenteHoras })
+  const found = await findOffers(storeId, product, { maxAgeHours: settings.precioVigenteHoras })
+  // Siempre la más barata, entre proveedores y dentro de cada uno. Si pidió un
+  // color, la más barata en ese color va primero.
+  const inColor = found.filter((o) => hasColor(o.color, product.color))
+  const offers = [...inColor, ...found.filter((o) => !inColor.includes(o))]
   if (offers.length) {
     await updateLead(storeId, phone, { stage: 'cotizando', interest: product })
     const best = offers[0]
-    const reasons = settings.consultarProveedores ? needsConfirmation(best, offers, product) : []
+    const reasons = settings.consultarProveedores ? needsConfirmation(best, found, product) : []
     if (reasons.length) {
       // Otra opción para ofrecer mientras tanto: con estado claro y sin ser una promo rara.
       const other = offers
         .slice(1)
-        .find((o) => !needsConfirmation(o, offers, product).some((r) => r === 'estado' || r === 'precio'))
+        .find((o) => !needsConfirmation(o, found, product).some((r) => r === 'estado' || r === 'precio'))
       const query = await requestConfirmation(storeId, { offer: best, reasons, customerPhone: phone })
       if (query) {
         return {
@@ -96,7 +95,7 @@ export async function lookupPrice(storeId, phone, product) {
     return {
       estado: 'listo',
       mejor: offerSummary(offers[0], settings),
-      alternativas: offers.slice(1, 3).map((o) => offerSummary(o, settings)),
+      alternativas: offers.slice(1, 1 + MAX_ALTERNATIVES).map((o) => offerSummary(o, settings)),
     }
   }
 

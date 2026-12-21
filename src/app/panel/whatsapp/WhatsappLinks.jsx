@@ -36,7 +36,7 @@ function LinkCard({ info, link, onLink, onUnlink, pending }) {
   const { state, text } = link
   // Vinculado = ya tuvo número. Si nunca se escaneó el QR, se ofrece Cancelar, no Desvincular.
   const linked = state === 'conectado' || (Boolean(link.phone) && ['reconectando', 'sin_senal', 'error'].includes(state))
-  const waiting = !linked && state !== 'apagado'
+  const waiting = !linked && !['apagado', 'desvinculando'].includes(state)
   return (
     <section className="card flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">

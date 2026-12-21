@@ -42,6 +42,9 @@ function assertKind(kind) {
 
 const EMPTY = { wanted: false, unlink: false, status: 'apagado', qr: null, phone: null, name: null, error: null }
 
+// Esperando el QR o sin arrancar, y sin número: nunca quedó vinculado.
+export const neverLinked = (link) => !link?.phone && ['qr', 'apagado', undefined].includes(link?.status)
+
 export async function getLinks(storeId) {
   const db = await getDb()
   const docs = await db.collection('waLinks').find({ storeId }).toArray()
@@ -71,12 +74,17 @@ export async function requestLink(storeId, kind) {
 }
 
 /**
- * El panel pide desvincular (o cancelar un QR sin escanear): el proceso cierra
- * la sesión en WhatsApp, se borra la sesión guardada y no se vuelve a arrancar.
+ * El panel pide desvincular: el proceso cierra la sesión en WhatsApp, se borra
+ * la sesión guardada y no se vuelve a arrancar. Si el QR no se ha escaneado no
+ * hay nada que desvincular: solo se deja de pedir (Cancelar).
  */
 export async function requestUnlink(storeId, kind) {
   assertKind(kind)
   const db = await getDb()
+  if (neverLinked(await getLink(storeId, kind))) {
+    await reportLink(storeId, kind, { wanted: false, unlink: false, error: null })
+    return
+  }
   await db
     .collection('waLinks')
     .updateOne(
@@ -115,7 +123,8 @@ export function describeLink(link, now = Date.now()) {
   if (link.unlink) return { state: 'desvinculando', text: 'Desvinculando…' }
   // Arrancado a mano (npm run whatsapp / proveedores), sin pasar por el panel.
   if (!link.wanted && !stale && link.status === 'conectado') return { state: 'conectado', text: 'Conectado' }
-  if (!link.wanted && !stale && link.status === 'qr' && link.qr) return { state: 'qr', text: 'Escanea el QR' }
+  // Un proceso siempre encendido (VPS) puede tener un QR listo sin que nadie lo
+  // pida: no se muestra hasta darle "Vincular".
   if (!link.wanted) {
     return link.error ? { state: 'apagado', text: link.error } : { state: 'apagado', text: 'Sin vincular' }
   }

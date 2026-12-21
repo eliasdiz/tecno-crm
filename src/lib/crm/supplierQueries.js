@@ -164,8 +164,17 @@ export async function applyConfirmation(query, answer) {
   const price = await db.collection('prices').findOne({ _id: query.priceId })
   if (!price) return null
   const newCost = answer.precio && answer.precio > 1000 && Math.round(answer.precio) !== price.cost ? Math.round(answer.precio) : null
+  // Otras opciones del mismo producto (otro color, otro precio). Se preguntó por la de `query.cost`.
+  const others = (price.variants ?? []).filter((v) => v.cost !== query.cost)
+  if (answer.disponible === false && others.length) {
+    // Se acabó esa opción, pero quedan las demás: pasa a la siguiente más barata.
+    const next = { ...others[0], variants: others.length > 1 ? others : [] }
+    await db.collection('prices').updateOne({ _id: price._id }, { $set: next, $unset: { confirmation: '' } })
+    return { ...price, ...next, confirmation: undefined }
+  }
   const set = {
     confirmation: {
+      cost: newCost ?? query.cost,
       at: now,
       disponible: answer.disponible,
       estado: answer.estado || '',
@@ -177,6 +186,12 @@ export async function applyConfirmation(query, answer) {
   if (answer.disponible === false) set.available = false
   if (newCost && newCost !== price.cost) {
     set.cost = newCost
+    if (price.variants?.length) {
+      set.variants = price.variants
+        .map((v) => (v.cost === query.cost ? { ...v, cost: newCost } : v))
+        .sort((a, b) => a.cost - b.cost)
+      set.cost = set.variants[0].cost
+    }
     await db.collection('priceHistory').insertOne({
       storeId: price.storeId,
       supplierId: price.supplierId,

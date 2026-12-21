@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb'
 import { getDb } from '../db.js'
-import { normalizePhone, productKey, productMatches, normalizeCapacity, normalizeCondition } from '../util.js'
+import { expandVariants, normalizePhone, productKey, productMatches, normalizeCapacity, normalizeCondition } from '../util.js'
 
 // ── Proveedores ──────────────────────────────────────────────────────
 
@@ -98,7 +98,8 @@ export async function listFollowedChannels(storeId) {
 
 /**
  * Guarda el precio de un ítem de un proveedor. Si ya existía y cambió, deja
- * el cambio en priceHistory. Devuelve { price, changed, previous }.
+ * el cambio en priceHistory. `item.variantes` (ver mergeListItems) son las
+ * opciones del mismo producto con otro precio, ej. otro color. Devuelve { price, changed, previous }.
  */
 export async function upsertPrice(supplier, item, source = 'respuesta') {
   const db = await getDb()
@@ -122,6 +123,12 @@ export async function upsertPrice(supplier, item, source = 'respuesta') {
     cost,
     available: item.disponible !== false && cost != null,
     deliveryTime: item.tiempoEntrega ?? '',
+    variants: (item.variantes ?? []).map((v) => ({
+      cost: Math.round(Number(v.precio)),
+      color: v.color ?? '',
+      descripcion: v.descripcion ?? '',
+      deliveryTime: v.tiempoEntrega ?? '',
+    })),
     source,
     updatedAt: now,
   }
@@ -153,12 +160,13 @@ export async function updatePriceManually(storeId, id, { cost, available }) {
   const price = await db.collection('prices').findOne({ _id: oid(id, 'Precio'), storeId })
   if (!price) throw new Error('Precio no encontrado')
   const newCost = cost === '' || cost == null ? price.cost : Math.round(Number(cost))
+  const costChanged = newCost !== price.cost
   await db.collection('prices').updateOne(
     { _id: price._id },
     // Un costo corregido a mano reemplaza el precio al cliente que hubiera dado el encargado.
-    { $set: { cost: newCost, available: available ?? price.available, source: 'manual', updatedAt: new Date() }, $unset: { customerPrice: '' } },
+    { $set: { cost: newCost, available: available ?? price.available, source: 'manual', updatedAt: new Date(), ...(costChanged ? { variants: [] } : {}) }, $unset: { customerPrice: '' } },
   )
-  if (newCost !== price.cost) {
+  if (costChanged) {
     await db.collection('priceHistory').insertOne({
       storeId,
       supplierId: price.supplierId,
@@ -183,6 +191,7 @@ export async function findOffers(storeId, wanted, { maxAgeHours, since } = {}) {
   const wantedState = normalizeCondition(wanted.estado)
   return candidates
     .filter((p) => productMatches(wanted, p))
+    .flatMap(expandVariants)
     // Si el proveedor ya confirmó el estado (en una lista sin estado), manda ese.
     .filter((p) => !wantedState || !p.confirmation?.estado || normalizeCondition(p.confirmation.estado) === wantedState)
     .sort((a, b) => a.cost - b.cost)

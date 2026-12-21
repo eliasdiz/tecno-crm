@@ -63,7 +63,10 @@ export default async function PricesPage({ searchParams }) {
                   return (
                     <li key={s.id} className="flex justify-between gap-3 py-1">
                       <span className="min-w-0 truncate text-slate-600">{s.name}</span>
-                      <span className={`shrink-0 ${cls}`}>{cell.available ? formatCOP(cell.cost) : 'agotado'}</span>
+                      <span className={`shrink-0 text-right ${cls}`}>
+                        {cell.available ? formatCOP(cell.cost) : 'agotado'}
+                        <Variants cell={cell} />
+                      </span>
                     </li>
                   )
                 })}
@@ -112,6 +115,7 @@ export default async function PricesPage({ searchParams }) {
                       title={`${formatCOP(cell.cost)} · ${fmtDate(cell.updatedAt)}${cell.descripcion ? ` · ${cell.descripcion}` : ''}`}
                     >
                       {cell.available ? formatCOP(cell.cost) : 'agotado'}
+                      <Variants cell={cell} />
                     </td>
                   )
                 })}
@@ -185,6 +189,20 @@ export default async function PricesPage({ searchParams }) {
         </table>
       </section>
     </div>
+  )
+}
+
+// Mismo producto con varios precios en la misma lista (según el color o los detalles).
+function Variants({ cell }) {
+  if (!cell.available || !cell.variants.length) return null
+  return (
+    <span className="block text-xs font-normal text-slate-500">
+      {cell.variants.map((v, i) => (
+        <span key={i} className="block">
+          {v.color || v.descripcion || 'Otra opción'}: {formatCOP(v.cost)}
+        </span>
+      ))}
+    </span>
   )
 }
 

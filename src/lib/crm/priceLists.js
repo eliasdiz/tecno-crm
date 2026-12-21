@@ -9,7 +9,7 @@
 import { getDb } from '../db.js'
 import { extractJson } from '../llm.js'
 import { upsertPrice } from './prices.js'
-import { contentFingerprint, selectNewMessages } from '../util.js'
+import { contentFingerprint, mergeListItems, selectNewMessages } from '../util.js'
 
 // La primera vez que se lee un proveedor se miran sus mensajes de estas horas.
 export const FIRST_SYNC_HOURS = Number(process.env.PRICE_SYNC_LOOKBACK_HOURS || 48)
@@ -65,8 +65,7 @@ export async function parseList({ text, image }) {
 async function savePrices(supplier, items) {
   let saved = 0
   let changed = 0
-  for (const item of items) {
-    if (!item?.modelo || String(item.modelo).trim().length < 2) continue
+  for (const item of mergeListItems(items)) {
     const result = await upsertPrice(supplier, item, 'lista')
     if (!result) continue
     saved++

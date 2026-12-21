@@ -486,7 +486,22 @@ Reemplaza el despliegue del 2026-12-14. Al unir los cambios se tomó la versión
 - La VPS y el entorno local usan la **misma base** (Atlas, `tecno-crm`). Los workers se corren en un solo lado a la vez:
   en los dos, el cliente puede recibir respuestas dobles.
 - **Pendiente:** ese compose arranca los workers fijos de una sola tienda (`STORE_ID`, por defecto `la-manzana`), sin
-  `worker/supervisor.js`. Las demás tiendas no se pueden vincular desde el panel, y "Desvincular" no termina bien.
+  `worker/supervisor.js`. Las demás tiendas no se pueden vincular desde el panel. *(2026-12-21: "Desvincular" ya funciona sin supervisor.)*
+
+### 2026-12-21 · El más barato también dentro de la lista de un mismo proveedor
+Si una lista trae el mismo equipo con dos precios (17 Pro Max 256: Azul/Naranja a $4.550.000, Silver a $4.600.000),
+antes quedaba solo el último renglón.
+- Sigue habiendo una fila por proveedor y producto, con el precio más barato, y las demás opciones van en `variants`
+  (`mergeListItems`). Al cotizar compiten todas: las de cada proveedor y las de los demás.
+- Sin color, se ofrece la más barata. Si el cliente pide un color, la más barata en ese color.
+- Si un proveedor manda después otra lista con el mismo producto, la nueva reemplaza todas sus opciones.
+- Los colores separados con "|" se leen como colores distintos.
+
+### 2026-12-21 · Cancelar un QR no es desvincular
+En la VPS (sin supervisor) la orden de desvincular quedaba marcada y el proceso se cerraba en cada arranque.
+- **Cancelar** (QR sin escanear) vuelve de una a "Sin vincular"; no cierra ninguna sesión.
+- **Desvincular** sin supervisor: el propio proceso cierra la sesión, la borra y da la orden por cumplida.
+- El QR solo se muestra después de darle "Vincular", aunque el proceso ya lo tenga listo.
 
 ## Preguntas abiertas
 

@@ -99,6 +99,90 @@ export function productMatches(wanted, offered) {
   return true
 }
 
+// "Morado, Negro y Blanco" → ['Morado', 'Negro', 'Blanco']. Vacío si la lista no lo dice.
+export function listColors(value) {
+  return String(value || '')
+    .split(/\s*(?:,|\/|;|\||\n|\by\b|\be\b)\s*/i)
+    .map((c) => c.trim())
+    .filter((c) => c && !/^(todos?( los colores)?|varios|surtidos?)$/i.test(c))
+}
+
+const COLOR_GROUPS = [
+  ['silver', 'plata', 'plateado', 'plateada'],
+  ['negro', 'negra', 'black'],
+  ['blanco', 'blanca', 'white'],
+  ['azul', 'blue'],
+  ['naranja', 'orange'],
+  ['morado', 'morada', 'violeta', 'purpura', 'purple', 'lila'],
+  ['rosa', 'rosado', 'rosada', 'pink'],
+  ['rojo', 'roja', 'red'],
+  ['verde', 'green'],
+  ['dorado', 'dorada', 'oro', 'gold'],
+  ['gris', 'gray', 'grey'],
+  ['amarillo', 'amarilla', 'yellow'],
+]
+const colorTokens = (value) =>
+  normalizeText(value)
+    .split(' ')
+    .filter(Boolean)
+    .map((t) => COLOR_GROUPS.find((g) => g.includes(t))?.[0] ?? t)
+
+/** ¿La opción (`offered` = texto de colores) viene en el color que pidió el cliente? */
+export function hasColor(offered, wanted) {
+  const want = colorTokens(wanted)
+  return want.length > 0 && listColors(offered).some((c) => {
+    const have = colorTokens(c)
+    return want.every((t) => have.includes(t))
+  })
+}
+
+/**
+ * Junta los renglones de UNA lista que son el mismo producto (modelo +
+ * capacidad + estado) con precios distintos, por ejemplo según el color. Queda
+ * un ítem por producto con el precio más barato y, en `variantes`, todas las
+ * opciones de la más barata a la más cara. Sin esto, la última pisaba a las demás.
+ */
+export function mergeListItems(items) {
+  const groups = new Map()
+  for (const item of items ?? []) {
+    if (!item?.modelo || String(item.modelo).trim().length < 2) continue
+    const key = productKey(item)
+    if (!key) continue
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(item)
+  }
+  return [...groups.values()].map((group) => {
+    const priced = group.filter((i) => i.disponible !== false && i.precio != null && Number(i.precio) > 0)
+    if (!priced.length) return group[group.length - 1]
+    // Mismo precio y mismos detalles: es una sola opción con más colores.
+    const options = new Map()
+    for (const item of priced) {
+      const cost = Math.round(Number(item.precio))
+      const id = `${cost}|${normalizeText(item.descripcion)}|${normalizeText(item.tiempoEntrega)}`
+      const colors = listColors(item.color)
+      const same = options.get(id)
+      if (!same) options.set(id, { item: { ...item, precio: cost }, colors })
+      // Un renglón sin color vale para cualquiera: no se limita a los del otro.
+      else same.colors = same.colors.length && colors.length ? [...new Set([...same.colors, ...colors])] : []
+    }
+    const variants = [...options.values()]
+      .map(({ item, colors }) => ({ ...item, color: colors.join(', ') }))
+      .sort((a, b) => a.precio - b.precio)
+    return { ...variants[0], variantes: variants.length > 1 ? variants : [] }
+  })
+}
+
+/** Una fila de `prices` → una opción por variante (o ella misma si no tiene). */
+export function expandVariants(price) {
+  if (!price.variants?.length) return [price]
+  return price.variants.map((v) => ({
+    ...price,
+    ...v,
+    // Lo que confirmó el proveedor vale solo para la opción por la que se le preguntó.
+    confirmation: price.confirmation?.cost === v.cost ? price.confirmation : undefined,
+  }))
+}
+
 export function describeProduct(p) {
   return [p.marca, p.modelo, p.capacidad, p.color, p.estado].filter(Boolean).join(' ')
 }
@@ -216,6 +300,7 @@ export function buildPriceMatrix(prices, { maxAgeHours, now = new Date() } = {})
       fresh,
       updatedAt: p.updatedAt,
       descripcion: p.descripcion,
+      variants: (p.variants ?? []).map((v) => ({ cost: v.cost, color: v.color, descripcion: v.descripcion })),
     }
     row.cells[supplierId] = cell
     if (cell.available && fresh && (row.best == null || cell.cost < row.best.cost)) row.best = { supplierId, cost: cell.cost }

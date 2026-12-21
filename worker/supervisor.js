@@ -89,15 +89,16 @@ async function onExit(id, child, code, signal) {
   const db = await getDb()
   const link = await db.collection('waLinks').findOne({ _id: id })
   if (link?.unlink) return finishUnlink(link)
-  if (child.stopping || !link?.wanted) return
   // Se cayó antes de quedar vinculado: la sesión a medio crear hace que los
   // siguientes arranques se queden colgados. Solo se borra si la creó este
   // intento o si WhatsApp pidió QR (o sea, no estaba vinculada).
-  const askedQr = link.qrAt && new Date(link.qrAt) >= child.startedAt
-  if (child.fresh || askedQr) {
-    const session = LINK_KINDS[link.kind].session(link.storeId)
+  const askedQr = link?.qrAt && new Date(link.qrAt) >= child.startedAt
+  if (!link?.phone && (child.fresh || askedQr)) {
+    const session = LINK_KINDS[child.kind].session(child.storeId)
     fs.rmSync(path.join(AUTH_DIR, `session-${session}`), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
   }
+  // Detenido a propósito, o cancelaron el QR: no se vuelve a arrancar.
+  if (child.stopping || !link?.wanted) return
   // Se cayó solo: reintento con espera creciente.
   const state = backoff.get(id) ?? { failures: 0 }
   state.failures++

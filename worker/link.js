@@ -88,7 +88,15 @@ export function trackLink(client, { storeId, kind, session, log = console.log })
   async function unlink() {
     unlinking = true
     log('🔌 Desvinculado desde el panel: cerrando la sesión en WhatsApp…')
-    await report({ status: 'apagado', qr: null })
+    // Con el supervisor, él borra la sesión y da la orden por cumplida. Sin él
+    // (Docker reinicia este proceso) se hace aquí: si la orden queda marcada,
+    // el proceso la vuelve a ver al arrancar y se cierra una y otra vez.
+    const alone = !process.env.WA_SUPERVISED
+    await report({
+      status: 'apagado',
+      qr: null,
+      ...(alone ? { unlink: false, wanted: false, phone: null, name: null, error: null } : {}),
+    })
     try {
       // Sin sesión abierta (esperando QR) no hay nada que cerrar en WhatsApp.
       if (client.info?.wid) await client.logout()
@@ -96,6 +104,11 @@ export function trackLink(client, { storeId, kind, session, log = console.log })
     } catch (error) {
       console.error('[unlink]', error.message)
       await client.destroy().catch(() => {})
+    }
+    if (alone && session) {
+      await fs.promises
+        .rm(path.resolve('.wwebjs_auth', `session-${session}`), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+        .catch((error) => console.error('[unlink]', error.message))
     }
     process.exit(0)
   }
